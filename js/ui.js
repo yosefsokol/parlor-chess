@@ -12,6 +12,16 @@
   const FILES = 'abcdefgh';
   const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
   const ANIM_MS = 210;
+  const SPIN_MS = 520;
+  // Browsers before 2021 (iOS 14.4 and older) lack the separate translate
+  // property. They position pieces with transform and skip the piece effects.
+  const HAS_TRANSLATE = !!(window.CSS && CSS.supports && CSS.supports('translate', '1px 1px'));
+  if (!HAS_TRANSLATE) document.documentElement.classList.add('no-translate');
+  function setPos(el, x, y) {
+    if (HAS_TRANSLATE) el.style.translate = `${x}% ${y}%`;
+    else el.style.transform = `translate(${x}%, ${y}%)`;
+  }
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   // Quotes and brackets are escaped too, so the result is safe inside a
   // style="" attribute as well as in a stylesheet.
@@ -49,6 +59,10 @@
   let viewPly = null;       // null: the live game. A number: reviewing that many moves in.
   let clockSince = 0;       // when the running clock last started counting
   let evalToken = 0;
+  let spinning = false;     // the board is turning around
+  let freshCapture = null;  // { ply, color, type, t }: a capture just made, so its icon can pop in
+  let movesShown = 0;       // moves in the list at the last redraw
+  let lastStatus = '';
   let rating = Object.assign(Rating.fresh(), load(RATING_KEY) || {});
 
   /* ================= YOUR RATING ================= */
@@ -133,6 +147,18 @@
 
   /* ================= SETUP SCREEN ================= */
   const SEGS = { 'seg-mode': 'mode', 'seg-color': 'color', 'seg-theme': 'theme', 'seg-clock': 'clock' };
+  const BLURBS = {
+    1: 'Still learning how the pieces move. Leaves pieces hanging.',
+    2: 'Knows the rules but misses simple threats.',
+    3: 'Plays sensible moves and still blunders now and then.',
+    4: 'A steady scholastic player who grabs any loose piece.',
+    5: 'A good school team board. Few free gifts.',
+    6: 'A strong club player with real plans.',
+    7: 'Tournament expert. Very hard to trick.',
+    8: 'Master strength. A draw here is something to be proud of.',
+    9: 'Grandmaster strength. Good luck.',
+    10: 'Stockfish at full power, stronger than any human.',
+  };
 
   function renderSetup() {
     for (const [id, key] of Object.entries(SEGS)) {
@@ -153,6 +179,11 @@
     $('level').disabled = engineOk === false;
     const L = CE.levelById(prefs.level);
     $('level-readout').innerHTML = `${esc(L.name)} <i>${esc(L.rating)}</i>`;
+    $('level-blurb').textContent = BLURBS[L.id] || '';
+    for (const t of $('level-ticks').children) {
+      t.classList.toggle('on', +t.dataset.v === L.id);
+      t.classList.toggle('below', +t.dataset.v < L.id);
+    }
     $('opt-eval').checked = !!prefs.evalBar;
     $('opt-dots').checked = !!prefs.dots;
     $('opt-autoflip').checked = !!prefs.autoFlip;
@@ -175,6 +206,11 @@
     });
   }
   $('level').addEventListener('input', (e) => { prefs.level = +e.target.value; store(PREFS_KEY, prefs); renderSetup(); });
+  $('level-ticks').addEventListener('click', (e) => {
+    const t = e.target.closest('span[data-v]');
+    if (!t || engineOk === false) return;
+    prefs.level = +t.dataset.v; store(PREFS_KEY, prefs); SFX.click(); renderSetup();
+  });
   for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-autoflip', 'autoFlip']]) {
     $(id).addEventListener('change', (e) => { prefs[key] = e.target.checked; store(PREFS_KEY, prefs); renderSetup(); });
   }
@@ -260,8 +296,11 @@
     $('board').className = 'theme-' + game.theme;
     $('game-screen').classList.toggle('with-eval', opts.evalBar);
     $('evalbar').classList.toggle('hidden', !opts.evalBar);
+    spinning = false;
+    $('board').classList.remove('spin');
+    freshCapture = null; movesShown = 0; lastStatus = '';
     buildSquares();
-    syncPieces();
+    syncPieces(true);
     engine.newGame();
     game.result = checkResult();
     game.ratingDone = !!game.result; // a finished position loaded from a save is not rated again
@@ -337,7 +376,9 @@
   }
   function place(el, sq) {
     const { col, row } = cellOf(sq);
-    el.style.transform = `translate(${col * 100}%, ${row * 100}%)`;
+    // The individual translate property positions the piece, which leaves
+    // transform, scale and rotate free for lifting, shaking and toppling.
+    setPos(el, col * 100, row * 100);
   }
 
   function buildSquares() {
@@ -368,11 +409,24 @@
     return el;
   }
 
-  /** Redraw every piece from the shown position, with no animation. */
-  function syncPieces() {
+  /** Redraw every piece from the shown position. With entrance, the pieces
+   *  drop into place one rank after another, as at the start of a game. */
+  function syncPieces(entrance) {
     $('pieces').innerHTML = '';
     pieceEls = new Map();
-    for (const rank of shown().board()) for (const p of rank) if (p) pieceEls.set(p.square, makePiece(p, p.square));
+    const cascade = entrance && HAS_TRANSLATE && !reducedMotion();
+    for (const rank of shown().board()) for (const p of rank) {
+      if (!p) continue;
+      const el = makePiece(p, p.square);
+      if (cascade) {
+        const { col, row } = cellOf(p.square);
+        // Nearest ranks first, so the pieces seem to be set out from your side.
+        el.style.animationDelay = `${(7 - row) * 45 + col * 12}ms`;
+        el.classList.add('enter');
+      }
+      pieceEls.set(p.square, el);
+    }
+    if (cascade) setTimeout(() => { for (const el of $('pieces').children) el.classList.remove('enter'); }, 1000);
   }
 
   /** Slide the pieces for one move (including castling, en passant, promotion). */
@@ -384,7 +438,7 @@
     if (capEl) {
       capEl.classList.add('captured');
       pieceEls.delete(capSq);
-      setTimeout(() => capEl.remove(), ANIM_MS + 40);
+      setTimeout(() => capEl.remove(), ANIM_MS + 160);
     }
     pieceEls.delete(m.from);
     el.classList.remove('dragging');
@@ -395,7 +449,10 @@
       const rank = m.from[1];
       const [rf, rt] = m.flags.includes('k') ? ['h' + rank, 'f' + rank] : ['a' + rank, 'd' + rank];
       const rook = pieceEls.get(rf);
-      if (rook) { pieceEls.delete(rf); place(rook, rt); pieceEls.set(rt, rook); }
+      if (rook) {
+        pieceEls.delete(rf); rook.classList.add('moving'); place(rook, rt); pieceEls.set(rt, rook);
+        setTimeout(() => rook.classList.remove('moving'), ANIM_MS + 50);
+      }
     }
     if (m.promotion) {
       setTimeout(() => {
@@ -445,13 +502,32 @@
     const last = viewPly === null ? hist[hist.length - 1] : game.chess.history({ verbose: true })[viewPly - 1];
     const checkSq = c.inCheck() ? kingSquare(c, c.turn()) : null;
     const targetSet = new Set(game.opts.dots ? targets : []);
+    const live = viewPly === null;
+    const canMove = canHumanMove();
     for (const div of $('squares').children) {
       const sq = div.dataset.sq;
-      div.classList.toggle('last', !!last && (sq === last.from || sq === last.to));
+      div.classList.toggle('last-from', !!last && sq === last.from);
+      div.classList.toggle('last-to', !!last && sq === last.to);
       div.classList.toggle('sel', sq === selected);
+      const p = canMove ? c.get(sq) : null;
+      div.classList.toggle('grab', !!p && p.color === c.turn());
       div.classList.toggle('check', sq === checkSq);
       div.classList.toggle('target', targetSet.has(sq));
       div.classList.toggle('capture', targetSet.has(sq) && !!c.get(sq));
+    }
+    // The selected piece lifts. When a game is won, the loser's king topples
+    // and the winner's glows.
+    const r = game.result;
+    const loser = live && r && r.winner ? other(r.winner) : null;
+    // The topple plays once. A redraw after that (a flip, say) shows the king already down.
+    if (!loser) game.endAt = null;
+    else if (!game.endAt) game.endAt = Date.now();
+    const still = !!loser && Date.now() - game.endAt > 1500;
+    for (const [sq, el] of pieceEls) {
+      el.classList.toggle('still', still);
+      el.classList.toggle('lifted', live && sq === selected);
+      el.classList.toggle('fallen', !!loser && el.dataset.p === loser + 'K');
+      el.classList.toggle('victor', !!loser && el.dataset.p === r.winner + 'K');
     }
   }
 
@@ -506,7 +582,7 @@
     game.result = canMate(other(color)) ? { winner: other(color), reason: 'timeout' } : { reason: 'timeout-draw' };
     save();
     renderAll();
-    showResult();
+    announceResult();
   }
 
   function stripHTML(color) {
@@ -520,9 +596,14 @@
     // pieces this side has taken, grouped by kind, most valuable first
     const taken = c.history({ verbose: true }).filter((m) => m.color === color && m.captured).map((m) => m.captured);
     taken.sort((a, b) => VALUE[b] - VALUE[a] || a.localeCompare(b));
+    // The piece just taken pops into the row.
+    const f = freshCapture;
+    let popType = f && f.color === color && f.ply === plies() && viewPly === null && Date.now() - f.t < 400 ? f.type : null;
     let caps = '', prev = null;
     for (const t of taken) {
-      caps += `<span class="cap${prev && prev !== t ? ' gap' : ''}" style="background-image:${pieceUrl(other(color) + t.toUpperCase())}"></span>`;
+      const pop = t === popType;
+      if (pop) popType = null;
+      caps += `<span class="cap${prev && prev !== t ? ' gap' : ''}${pop ? ' new' : ''}" style="background-image:${pieceUrl(other(color) + t.toUpperCase())}"></span>`;
       prev = t;
     }
     const mat = material(c);
@@ -583,7 +664,13 @@
       html = `<b>${colorName(c.turn())} to move.</b>${c.inCheck() ? ' Check!' : ''}`;
     }
     if (hint && !game.result && viewPly === null) html += `<br>💡 Hint: <b>${esc(hint.san)}</b>`;
-    $('status').innerHTML = html;
+    const st = $('status');
+    st.innerHTML = html;
+    // A new message fades in, so a change catches the eye.
+    if (html !== lastStatus && st.animate && !reducedMotion()) {
+      st.animate([{ opacity: 0.25, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'ease-out' });
+    }
+    lastStatus = html;
     const back = $('back-live');
     if (back) back.addEventListener('click', (e) => { e.preventDefault(); goLive(); });
   }
@@ -612,10 +699,15 @@
         html += `<li class="num">${no}.</li>${mvLi(hist[i], i + 1, cur)}${hist[i + 1] ? mvLi(hist[i + 1], i + 2, cur) : '<li></li>'}`;
       }
       ol.innerHTML = html;
+      if (viewPly === null && hist.length > movesShown) {
+        const newest = ol.querySelector(`.mv[data-ply="${hist.length}"]`);
+        if (newest) newest.classList.add('fresh');
+      }
       const curEl = ol.querySelector('.mv.cur');
       if (viewPly === null) ol.scrollTop = ol.scrollHeight;
       else if (curEl) curEl.scrollIntoView({ block: 'nearest' });
     }
+    movesShown = hist.length;
     $('rv-label').textContent = viewPly === null ? (hist.length ? 'Live' : '') : `${viewPly} / ${hist.length}`;
     $('rv-first').disabled = !hist.length || viewPly === 0;
     $('rv-prev').disabled = !hist.length || viewPly === 0;
@@ -683,20 +775,27 @@
     bar.title = s ? `Evaluation: ${share >= 0.5 ? 'White' : 'Black'} ${s.mate !== undefined ? (s.mate === 0 ? 'has won' : `mates in ${Math.abs(s.mate)}`) : `is ahead by ${label} pawns`}` : 'Evaluation';
   }
 
+  let arrowKey = '';
   function drawArrow() {
     const svg = $('arrows');
-    if (!hint || !game || game.result || viewPly !== null) { svg.innerHTML = ''; return; }
+    if (!hint || !game || game.result || viewPly !== null) { svg.innerHTML = ''; arrowKey = ''; return; }
+    const key = hint.from + hint.to + game.orientation;
+    if (key === arrowKey && svg.firstElementChild) return; // already showing: do not restart its animation
+    arrowKey = key;
     const a = cellOf(hint.from), b = cellOf(hint.to);
     const x1 = a.col + 0.5, y1 = a.row + 0.5, x2 = b.col + 0.5, y2 = b.row + 0.5;
-    const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
-    const head = 0.42, w = 0.16;
-    const bx = x2 - ux * head, by = y2 - uy * head;
-    const px = -uy, py = ux;
+    // Drawn along the x axis from the tail, then turned to point at the target,
+    // so the grow-in animation can scale it out of the tail.
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const deg = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+    const head = 0.42, w = 0.16, bx = len - head;
+    const grow = reducedMotion() ? '' : '<animateTransform attributeName="transform" type="scale" from="0.15" to="1" dur="0.32s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.3 1"/>';
     svg.innerHTML = `
-      <g opacity="0.82" fill="#e8c34a" stroke="#6b4f05" stroke-width="0.02">
-        <path d="M ${x1 + px * w / 2} ${y1 + py * w / 2} L ${bx + px * w / 2} ${by + py * w / 2} L ${bx + px * w * 1.6} ${by + py * w * 1.6}
-                 L ${x2} ${y2} L ${bx - px * w * 1.6} ${by - py * w * 1.6} L ${bx - px * w / 2} ${by - py * w / 2}
-                 L ${x1 - px * w / 2} ${y1 - py * w / 2} Z"/>
+      <g class="hint-arrow" transform="translate(${x1} ${y1}) rotate(${deg})">
+        <g>${grow}
+          <path fill="#e8c34a" stroke="#6b4f05" stroke-width="0.02"
+            d="M 0 ${w / 2} L ${bx} ${w / 2} L ${bx} ${w * 1.6} L ${len} 0 L ${bx} ${-w * 1.6} L ${bx} ${-w / 2} L 0 ${-w / 2} Z"/>
+        </g>
       </g>`;
   }
 
@@ -732,7 +831,7 @@
 
   /* ================= MOVES ================= */
   function canHumanMove() {
-    return game && !game.result && !thinking && viewPly === null && $('promo').classList.contains('hidden') &&
+    return game && !game.result && !thinking && !spinning && viewPly === null && $('promo').classList.contains('hidden') &&
       (game.mode === 'friend' || game.chess.turn() === game.human);
   }
 
@@ -789,7 +888,9 @@
     }
     hint = null;
     selected = null; targets = [];
+    if (m.captured) freshCapture = { ply: plies(), color: m.color, type: m.captured, t: Date.now() };
     animateMove(m);
+    if (game.chess.inCheck() && !game.chess.isCheckmate()) shakeKing();
     if (game.chess.isCheckmate()) { /* the result sound plays with the message */ }
     else if (game.chess.inCheck()) SFX.check();
     else if (m.promotion) SFX.promote();
@@ -799,20 +900,55 @@
     game.result = checkResult();
     save();
     renderAll();
-    if (game.result) { requestEval(); setTimeout(showResult, ANIM_MS + 250); return; }
+    if (game.result) { requestEval(); announceResult(); return; }
     maybeComputerMove();
     requestEval();
     if (game.mode === 'friend' && game.opts.autoFlip) {
-      const plyNow = plies();
+      const plyNow = plies(), g = game;
       setTimeout(() => {
-        if (!game || plies() !== plyNow || viewPly !== null || game.orientation === game.chess.turn()) return;
-        game.orientation = game.chess.turn();
-        $('board').classList.add('turning');
-        buildSquares(); syncPieces(); renderAll();
-        setTimeout(() => $('board').classList.remove('turning'), 260);
-        save();
-      }, ANIM_MS + 380);
+        if (game !== g || plies() !== plyNow || viewPly !== null || game.orientation === game.chess.turn()) return;
+        turnBoard(game.chess.turn());
+      }, ANIM_MS + 200);
     }
+  }
+
+  /** The king in check gives a little shake once the attacking piece lands. */
+  function shakeKing() {
+    if (reducedMotion()) return;
+    const sq = kingSquare(game.chess, game.chess.turn());
+    setTimeout(() => {
+      const el = sq && pieceEls.get(sq);
+      if (!el || el.dataset.p[1] !== 'K') return;
+      el.classList.add('shake');
+      setTimeout(() => el.classList.remove('shake'), 650);
+    }, ANIM_MS);
+  }
+
+  /** Turn the board around: it rotates half a turn while each piece turns
+   *  the other way, so the pieces stay upright. Then it is redrawn. */
+  function turnBoard(orientation) {
+    if (!game || spinning) return;
+    const finish = () => {
+      spinning = false;
+      $('board').classList.remove('spin');
+      if (!game) return;
+      game.orientation = orientation;
+      buildSquares(); syncPieces(); renderAll();
+      save();
+    };
+    if (reducedMotion()) { finish(); return; }
+    spinning = true;
+    select(null);
+    $('board').classList.add('spin');
+    setTimeout(finish, SPIN_MS);
+  }
+
+  /** Show the result after a short pause, so the last move and a toppling
+   *  king can be seen first. */
+  function announceResult() {
+    const g = game;
+    const wait = g.result && g.result.winner ? 1250 : 600;
+    setTimeout(() => { if (game === g && g.result) showResult(); }, wait);
   }
 
   function checkResult() {
@@ -865,7 +1001,7 @@
   /* ================= POINTER INPUT ================= */
   const board = $('board');
   board.addEventListener('pointerdown', (e) => {
-    if (!game || (e.button !== undefined && e.button !== 0)) return;
+    if (!game || spinning || (e.button !== undefined && e.button !== 0)) return;
     if (viewPly !== null && $('promo').classList.contains('hidden')) { goLive(); return; }
     const sq = squareFromPoint(e.clientX, e.clientY);
     if (!sq || !canHumanMove()) return;
@@ -897,11 +1033,12 @@
     if (!drag || e.pointerId !== drag.id || !drag.el) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
     drag.moved = true;
+    board.classList.add('grabbing');
     const r = board.getBoundingClientRect();
     const cell = r.width / 8;
     const col = (e.clientX - r.left) / cell - 0.5, row = (e.clientY - r.top) / cell - 0.5;
     drag.el.classList.add('dragging');
-    drag.el.style.transform = `translate(${col * 100}%, ${row * 100}%)`;
+    setPos(drag.el, col * 100, row * 100);
     const sq = squareFromPoint(e.clientX, e.clientY);
     setHover(sq && targets.includes(sq) ? sq : null);
   });
@@ -910,6 +1047,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
+    board.classList.remove('grabbing');
     setHover(null);
     if (d.moved) {
       const sq = cancelled ? null : squareFromPoint(e.clientX, e.clientY);
@@ -926,7 +1064,7 @@
 
   /* ================= BUTTONS ================= */
   $('undo-btn').addEventListener('click', () => {
-    if (!game || humanMoves() === 0 || animating) return;
+    if (!game || humanMoves() === 0 || animating || spinning) return;
     SFX.click();
     cancelThinking();
     $('promo').classList.add('hidden');
@@ -975,11 +1113,7 @@
   $('flip-btn').addEventListener('click', () => {
     if (!game) return;
     SFX.click();
-    game.orientation = other(game.orientation);
-    buildSquares();
-    syncPieces();
-    save();
-    renderAll();
+    turnBoard(other(game.orientation));
   });
 
   $('draw-btn').addEventListener('click', async () => {
@@ -1018,7 +1152,7 @@
     game.result = { reason: 'agreement' };
     save();
     renderAll();
-    showResult();
+    announceResult();
   }
 
   $('resign-btn').addEventListener('click', () => {
@@ -1039,7 +1173,7 @@
       game.result = { winner: other(resigner), reason: 'resign' };
       save();
       renderAll();
-      showResult();
+      announceResult();
     });
   });
 
@@ -1101,7 +1235,7 @@
     const t = resultText(game.result);
     SFX[t.mood]();
     openModal(`
-      <div class="trophy">${t.icon}</div>
+      <div class="trophy ${t.mood}">${t.icon}</div>
       <h2>${esc(t.title)}</h2>
       <div class="sub">${esc(t.detail)}</div>
       ${ratingLine()}
@@ -1113,6 +1247,67 @@
     $('m-look').addEventListener('click', closeModal);
     $('m-rematch').addEventListener('click', rematch);
     $('m-new').addEventListener('click', () => { SFX.click(); toSetup(); });
+    countUp();
+    if (t.mood === 'win') confetti();
+  }
+
+  /** The new rating counts up (or down) from the old one. */
+  function countUp() {
+    const el = document.querySelector('#modal .rating-line b[data-from]');
+    if (!el || reducedMotion()) return;
+    const from = +el.dataset.from, to = +el.dataset.to, suffix = el.dataset.suffix || '';
+    const t0 = performance.now(), dur = 900;
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * e) + (k === 1 ? suffix : '');
+      if (k < 1 && el.isConnected) requestAnimationFrame(step);
+    };
+    el.textContent = from;
+    requestAnimationFrame(step);
+  }
+
+  /** A short burst of confetti in the board's colors, for a win. */
+  function confetti() {
+    if (reducedMotion()) return;
+    const cv = document.createElement('canvas');
+    cv.className = 'confetti';
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = window.innerWidth, H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const colors = ['#e8c34a', '#c9a227', '#f3ecd9', '#7fd493', '#3e6d4a', '#e88f8f', '#a9c8ee'];
+    const bits = [];
+    for (let i = 0; i < 150; i++) {
+      const fromLeft = i % 2 === 0;
+      bits.push({
+        x: fromLeft ? -10 : W + 10, y: H * (0.45 + Math.random() * 0.4),
+        // launched in from both sides, reaching further on a wider screen
+        vx: (fromLeft ? 1 : -1) * (4 + Math.random() * 10) * Math.max(0.6, W / 1100), vy: -(7 + Math.random() * 10),
+        w: 6 + Math.random() * 6, h: 3 + Math.random() * 4,
+        a: Math.random() * Math.PI, va: (Math.random() - 0.5) * 0.35,
+        c: colors[i % colors.length],
+      });
+    }
+    const t0 = performance.now();
+    const frame = (now) => {
+      const el = now - t0;
+      ctx.clearRect(0, 0, W, H);
+      ctx.globalAlpha = el > 2400 ? Math.max(0, 1 - (el - 2400) / 600) : 1;
+      for (const b of bits) {
+        b.vy += 0.32; b.vx *= 0.985; b.vy *= 0.985;
+        b.x += b.vx; b.y += b.vy; b.a += b.va;
+        ctx.save();
+        ctx.translate(b.x, b.y); ctx.rotate(b.a);
+        ctx.scale(1, Math.abs(Math.cos(b.a * 1.7)) * 0.8 + 0.2); // a tumbling flutter
+        ctx.fillStyle = b.c;
+        ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.restore();
+      }
+      if (el < 3000) requestAnimationFrame(frame); else cv.remove();
+    };
+    requestAnimationFrame(frame);
   }
 
   function ratingLine() {
@@ -1120,7 +1315,7 @@
     if (!n || game.mode !== 'computer') return '';
     if (n.unrated) return `<div class="rating-line">Unrated: ${esc(n.unrated)}.</div>`;
     const d = n.after - n.before;
-    return `<div class="rating-line">Your rating: ${n.before} → <b>${n.after}${n.provisional ? '?' : ''}</b>
+    return `<div class="rating-line">Your rating: ${n.before} → <b data-from="${n.before}" data-to="${n.after}" data-suffix="${n.provisional ? '?' : ''}">${n.after}${n.provisional ? '?' : ''}</b>
       <span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${Math.abs(d)}</span></div>`;
   }
 
@@ -1128,9 +1323,14 @@
   function toast(text) {
     const t = $('toast');
     t.textContent = text;
-    t.classList.remove('hidden');
+    t.classList.remove('hidden', 'leaving');
+    // restart the slide-in for a new message
+    t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+    toastTimer = setTimeout(() => {
+      t.classList.add('leaving');
+      toastTimer = setTimeout(() => t.classList.add('hidden'), 220);
+    }, 3200);
   }
 
   document.addEventListener('keydown', (e) => {
