@@ -1,0 +1,68 @@
+/*
+ * Service worker for Parlor Chess: precache everything on install, then serve
+ * from the cache first. The game makes no network calls of its own, so once
+ * installed it never needs the network again.
+ *
+ * IMPORTANT: raise CACHE_VERSION whenever any precached file changes, or
+ * installed copies keep the old files.
+ */
+'use strict';
+
+const CACHE_VERSION = 'v1';
+const CACHE_NAME = `parlor-chess-${CACHE_VERSION}`;
+
+const PRECACHE = [
+  './',
+  './index.html',
+  './manifest.json',
+  './css/style.css',
+  './js/pieces.js',
+  './js/engine.js',
+  './js/rating.js',
+  './js/sound.js',
+  './js/ui.js',
+  './vendor/chess.js/chess.js',
+  './vendor/stockfish/stockfish-19-lite-single.js',
+  './vendor/stockfish/stockfish-19-lite-single.wasm',
+  './fonts/inter-var.woff2',
+  './fonts/playfair-var.woff2',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+];
+
+self.addEventListener('install', (event) => {
+  // No skipWaiting: a new version takes over at the next launch, never mid-game.
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE)));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((names) => Promise.all(names
+        .filter((n) => n.startsWith('parlor-chess-') && n !== CACHE_NAME)
+        .map((n) => caches.delete(n))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.mode === 'navigate') {
+    event.respondWith(caches.match('./index.html').then((hit) => hit || fetch(req)));
+    return;
+  }
+  // ignoreSearch: the engine worker may be requested with a #fragment or query.
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
+      if (res && res.status === 200 && res.type === 'basic') {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+      }
+      return res;
+    }))
+  );
+});

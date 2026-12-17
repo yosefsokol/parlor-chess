@@ -1,0 +1,16 @@
+{
+  "name": "Parlor Chess",
+  "short_name": "Chess",
+  "description": "Chess against a computer opponent you can tune from beginner to grandmaster, or against a friend on the same device.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d2f20",
+  "theme_color": "#0d2f20",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
