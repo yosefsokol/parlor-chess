@@ -7,7 +7,9 @@
 
   const SAVE_KEY = 'parlor_chess_game_v1';
   const PREFS_KEY = 'parlor_chess_prefs_v1';
-  const RATING_KEY = 'parlor_chess_rating_v1';
+  const RATING_KEY = 'parlor_chess_rating_v1';  // before players: the one rating
+  const PLAYERS_KEY = 'parlor_chess_players_v1';
+  const NAME_MAX = 24;
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
   const FILES = 'abcdefgh';
   const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -35,15 +37,64 @@
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
-  function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* storage unavailable */ } }
+  function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; } }
   function drop(key) { try { localStorage.removeItem(key); } catch (e) { /* storage unavailable */ } }
 
   /* ================= STATE ================= */
-  let prefs = Object.assign({
+  // Settings saved for the whole device: sound on or off, and the starting
+  // settings for a new player. Each player keeps their own copy of the rest.
+  const DEFAULT_PREFS = {
     mode: 'computer', level: CE.DEFAULT_LEVEL, color: 'w', theme: 'walnut', muted: false,
     clock: 'none', evalBar: false, dots: true, autoFlip: false, fen: '',
-  }, load(PREFS_KEY) || {});
-  SFX.setMuted(!!prefs.muted);
+  };
+  const devicePrefs = Object.assign({}, DEFAULT_PREFS, load(PREFS_KEY) || {});
+  SFX.setMuted(!!devicePrefs.muted);
+
+  /* ================= PLAYERS ================= */
+  // Several people can share one device. Each player has a name, a rating with
+  // its history, their own settings and their own saved game.
+  //   { current: id, players: [{ id, name, rating, prefs, created }] }
+  const newId = () => 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+  const saveKeyFor = (id) => `${SAVE_KEY}:${id}`;
+  function loadRoster() {
+    const r = load(PLAYERS_KEY);
+    if (r && Array.isArray(r.players) && r.players.length) {
+      for (const p of r.players) {
+        p.rating = Object.assign(Rating.fresh(), p.rating || {});
+        p.prefs = p.prefs || {};
+        p.name = String(p.name || 'Player').slice(0, NAME_MAX);
+      }
+      if (!r.players.some((p) => p.id === r.current)) r.current = r.players[0].id;
+      return r;
+    }
+    // First run, or coming from the version with one rating: that rating, the
+    // saved game and the settings become the first player's.
+    const id = newId();
+    const roster = { current: id, players: [{
+      id, name: 'Player 1', created: Date.now(),
+      rating: Object.assign(Rating.fresh(), load(RATING_KEY) || {}),
+      prefs: Object.assign({}, devicePrefs),
+    }] };
+    const oldGame = load(SAVE_KEY);
+    if (oldGame) store(saveKeyFor(id), oldGame);
+    store(PLAYERS_KEY, roster);
+    return roster;
+  }
+  let roster = loadRoster();
+  const playerById = (id) => roster.players.find((p) => p.id === id);
+  const me = () => playerById(roster.current);
+  function saveRoster() { store(PLAYERS_KEY, roster); }
+  let prefs = playerPrefs(me());
+  function playerPrefs(p) { const o = Object.assign({}, DEFAULT_PREFS, p.prefs); o.muted = !!devicePrefs.muted; return o; }
+  function savePrefs() {
+    const own = Object.assign({}, prefs); delete own.muted;
+    me().prefs = own;
+    saveRoster();
+  }
+  const possessive = (name) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
+  function initialOf(name) { const m = /\S/u.exec(String(name)); return m ? m[0].toUpperCase() : '?'; }
+  function hueOf(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; }
+  const avatarHTML = (p, cls = '') => `<span class="pl-avatar ${cls}" style="--h:${hueOf(p.id)}">${esc(initialOf(p.name))}</span>`;
 
   let game = null;          // see startGame
   let selected = null;      // square of the selected piece
@@ -63,7 +114,6 @@
   let freshCapture = null;  // { ply, color, type, t }: a capture just made, so its icon can pop in
   let movesShown = 0;       // moves in the list at the last redraw
   let lastStatus = '';
-  let rating = Object.assign(Rating.fresh(), load(RATING_KEY) || {});
 
   /* ================= YOUR RATING ================= */
   /** Why the current game will not count, or null if it is rated. */
@@ -85,30 +135,139 @@
     const r = game.result;
     const score = !r.winner ? 0.5 : r.winner === game.human ? 1 : 0;
     const L = CE.levelById(game.level);
-    const before = rating.r;
-    rating = Rating.update(rating, L.est, score, { level: L.id, levelName: L.name, color: game.human, reason: r.reason });
-    store(RATING_KEY, rating);
-    game.ratingNote = { before: Math.round(before), after: Math.round(rating.r), provisional: Rating.isProvisional(rating) };
+    const player = playerById(game.playerId);
+    if (!player) { game.ratingNote = { unrated: 'that player was removed' }; return; }
+    const before = player.rating.r;
+    player.rating = Rating.update(player.rating, L.est, score, { level: L.id, levelName: L.name, color: game.human, reason: r.reason });
+    saveRoster();
+    game.ratingNote = { before: Math.round(before), after: Math.round(player.rating.r), provisional: Rating.isProvisional(player.rating), name: player.name };
+  }
+  function ratingText(rt) {
+    return rt.games ? `${Math.round(rt.r)}${Rating.isProvisional(rt) ? '?' : ''}` : '–';
   }
   function renderRatingCard() {
     const slot = $('rating-slot');
-    const n = rating.games;
-    if (!n) {
-      slot.innerHTML = `<div class="rating-card"><div class="rc-main"><div class="rc-label">Your rating</div>
-        <div class="rc-sub">Not set yet. Win, lose or draw rated games against the computer to earn one.</div></div></div>`;
-      return;
+    const p = me(), rt = p.rating, n = rt.games;
+    let value;
+    if (!n) value = '<div class="rc-sub">No rating yet. Rated games against the computer earn one.</div>';
+    else {
+      const last = rt.history[0];
+      const delta = last ? last.after - last.before : 0;
+      value = `<div class="rc-value">${Math.round(rt.r)}${Rating.isProvisional(rt) ? '<span class="rc-q" title="Provisional: fewer than ten rated games">?</span>' : ''}
+        ${delta ? `<span class="rc-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)}</span>` : ''}</div>
+        <div class="rc-sub">${n} rated game${n === 1 ? '' : 's'}${Rating.isProvisional(rt) ? ` · settles after ${Rating.PROVISIONAL_GAMES}` : ''}</div>`;
     }
-    const last = rating.history[0];
-    const delta = last ? last.after - last.before : 0;
-    slot.innerHTML = `<div class="rating-card"><div class="rc-main"><div class="rc-label">Your rating</div>
-      <div class="rc-value">${Math.round(rating.r)}${Rating.isProvisional(rating) ? '<span class="rc-q" title="Provisional: fewer than ten rated games">?</span>' : ''}
-      ${delta ? `<span class="rc-delta ${delta > 0 ? 'up' : 'down'}">${delta > 0 ? '▲' : '▼'} ${Math.abs(delta)}</span>` : ''}</div>
-      <div class="rc-sub">${n} rated game${n === 1 ? '' : 's'}${Rating.isProvisional(rating) ? ` · settles after ${Rating.PROVISIONAL_GAMES}` : ''}</div></div>
-      <button class="btn btn-ghost" id="rating-hist-btn">History</button></div>`;
-    $('rating-hist-btn').addEventListener('click', showRatingHistory);
+    slot.innerHTML = `<div class="rating-card">
+      ${avatarHTML(p, 'big')}
+      <div class="rc-main"><div class="rc-label">Playing as</div><div class="rc-name">${esc(p.name)}</div>${value}</div>
+      <div class="rc-buttons">
+        <button class="btn btn-ghost" id="players-btn" title="Switch, add or rename players">👥 Players</button>
+        ${n ? '<button class="btn btn-ghost" id="rating-hist-btn">History</button>' : ''}
+      </div></div>`;
+    $('players-btn').addEventListener('click', () => { SFX.click(); showPlayers(); });
+    if (n) $('rating-hist-btn').addEventListener('click', showRatingHistory);
+  }
+
+  /** The players on this device, best rating first: a switcher and a leaderboard. */
+  function showPlayers(note) {
+    const rated = roster.players.filter((p) => p.rating.games).sort((a, b) => b.rating.r - a.rating.r);
+    const unrated = roster.players.filter((p) => !p.rating.games).sort((a, b) => (a.created || 0) - (b.created || 0));
+    const rows = [...rated, ...unrated].map((p) => {
+      const rank = p.rating.games ? rated.indexOf(p) + 1 : '';
+      const cur = p.id === roster.current;
+      return `<li class="roster-row${cur ? ' current' : ''}">
+        <span class="rr-rank">${rank}</span>${avatarHTML(p)}
+        <span class="rr-name">${esc(p.name)}<i>${p.rating.games ? `${p.rating.games} game${p.rating.games === 1 ? '' : 's'}` : 'no games yet'}</i></span>
+        <span class="rr-rating">${ratingText(p.rating)}</span>
+        ${cur ? '<span class="rr-tag">Playing</span>' : `<button class="btn btn-primary rr-play" data-play="${p.id}">Play</button>`}
+        <button class="icon-btn rr-edit" data-edit="${p.id}" title="Rename or remove ${esc(p.name)}" aria-label="Rename or remove ${esc(p.name)}">✎</button>
+      </li>`;
+    }).join('');
+    openModal(`
+      <h2>Players</h2>
+      <div class="sub">Each player keeps their own rating, history, settings and saved game on this device.</div>
+      <ol class="roster">${rows}</ol>
+      <form class="add-player" id="add-form">
+        <input id="new-name" maxlength="${NAME_MAX}" placeholder="New player's name" autocomplete="off" enterkeyhint="done">
+        <button class="btn btn-primary" type="submit">Add</button>
+      </form>
+      <div class="field-note" id="players-note">${note ? esc(note) : ''}</div>
+      <div class="modal-buttons"><button class="btn btn-ghost" id="m-close">Done</button></div>`);
+    $('m-close').addEventListener('click', closeModal);
+    for (const b of document.querySelectorAll('[data-play]')) b.addEventListener('click', () => switchPlayer(b.dataset.play));
+    for (const b of document.querySelectorAll('[data-edit]')) b.addEventListener('click', () => editPlayer(b.dataset.edit));
+    $('add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('new-name').value.trim().slice(0, NAME_MAX);
+      if (!name) { $('players-note').textContent = 'Type a name first.'; $('new-name').focus(); return; }
+      if (roster.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+        $('players-note').textContent = `There is already a player called ${name}.`; return;
+      }
+      const p = { id: newId(), name, created: Date.now(), rating: Rating.fresh(), prefs: Object.assign({}, me().prefs, { fen: '' }) };
+      roster.players.push(p);
+      SFX.click();
+      switchPlayer(p.id);
+    });
+  }
+
+  function switchPlayer(id) {
+    if (!playerById(id)) return;
+    roster.current = id;
+    saveRoster();
+    prefs = playerPrefs(me());
+    SFX.click();
+    closeModal();
+    renderSetup();
+    toast(`Playing as ${me().name}.`);
+  }
+
+  function editPlayer(id) {
+    const p = playerById(id);
+    if (!p) return;
+    SFX.click();
+    const only = roster.players.length === 1;
+    openModal(`
+      <h2>${esc(p.name)}</h2>
+      <form class="add-player" id="rename-form">
+        <input id="rename" maxlength="${NAME_MAX}" value="${esc(p.name)}" autocomplete="off" aria-label="Name">
+        <button class="btn btn-primary" type="submit">Rename</button>
+      </form>
+      <div class="field-note" id="rename-note"></div>
+      <div class="modal-buttons">
+        <button class="btn btn-ghost" id="m-back">Back</button>
+        ${only ? '' : '<button class="btn btn-danger" id="m-remove">Remove player</button>'}
+      </div>`);
+    $('m-back').addEventListener('click', () => showPlayers());
+    $('rename-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('rename').value.trim().slice(0, NAME_MAX);
+      if (!name) { $('rename-note').textContent = 'A name cannot be empty.'; return; }
+      if (roster.players.some((q) => q.id !== id && q.name.toLowerCase() === name.toLowerCase())) {
+        $('rename-note').textContent = `There is already a player called ${name}.`; return;
+      }
+      p.name = name;
+      saveRoster();
+      renderSetup();
+      showPlayers();
+    });
+    if (!only) $('m-remove').addEventListener('click', () => {
+      openModal(`<h2>Remove ${esc(p.name)}?</h2>
+        <div class="sub">This deletes ${esc(possessive(p.name))} rating, history and saved game on this device. It cannot be undone.</div>
+        <div class="modal-buttons"><button class="btn btn-ghost" id="m-no">Keep</button><button class="btn btn-danger" id="m-yes">Remove</button></div>`);
+      $('m-no').addEventListener('click', () => editPlayer(id));
+      $('m-yes').addEventListener('click', () => {
+        roster.players = roster.players.filter((q) => q.id !== id);
+        drop(saveKeyFor(id));
+        if (roster.current === id) { roster.current = roster.players[0].id; prefs = playerPrefs(me()); }
+        saveRoster();
+        renderSetup();
+        showPlayers(`${p.name} was removed.`);
+      });
+    });
   }
   function showRatingHistory() {
     SFX.click();
+    const p = me(), rating = p.rating;
     const rows = rating.history.slice(0, 60).map((h) => {
       const d = new Date(h.date);
       const res = h.score === 1 ? '<span class="w">Won</span>' : h.score === 0 ? '<span class="l">Lost</span>' : '<span class="d">Draw</span>';
@@ -116,7 +275,7 @@
       return `<tr><td>${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td><td>${esc(h.levelName || 'Computer')} <i>${h.opp}</i></td><td>${res}</td><td class="num">${h.after} <i class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '+' : ''}${ch}</i></td></tr>`;
     }).join('');
     openModal(`
-      <h2>Your rating</h2>
+      <h2>${esc(possessive(p.name))} rating</h2>
       <div class="sub">${Math.round(rating.r)}${Rating.isProvisional(rating) ? ' (provisional)' : ''} after ${rating.games} rated game${rating.games === 1 ? '' : 's'}.
         It is measured against the computer levels' approximate ratings, so treat it as a guide.</div>
       <div class="hist-wrap"><table class="hist"><thead><tr><th>Date</th><th>Opponent</th><th>Result</th><th>Rating</th></tr></thead><tbody>${rows}</tbody></table></div>
@@ -126,10 +285,10 @@
       </div>`);
     $('m-close').addEventListener('click', closeModal);
     $('m-reset').addEventListener('click', () => {
-      openModal(`<h2>Start your rating over?</h2><div class="sub">This deletes your rating and its history on this device.</div>
+      openModal(`<h2>Start ${esc(possessive(p.name))} rating over?</h2><div class="sub">This deletes ${esc(possessive(p.name))} rating and its history on this device.</div>
         <div class="modal-buttons"><button class="btn btn-ghost" id="m-no">Keep it</button><button class="btn btn-danger" id="m-yes">Start over</button></div>`);
       $('m-no').addEventListener('click', showRatingHistory);
-      $('m-yes').addEventListener('click', () => { rating = Rating.fresh(); drop(RATING_KEY); closeModal(); renderSetup(); });
+      $('m-yes').addEventListener('click', () => { p.rating = Rating.fresh(); saveRoster(); closeModal(); renderSetup(); });
     });
   }
 
@@ -248,21 +407,21 @@
       const b = e.target.closest('button');
       if (!b || b.disabled) return;
       prefs[key] = b.dataset.v;
-      store(PREFS_KEY, prefs);
+      savePrefs();
       SFX.click();
       renderSetup();
     });
   }
-  $('level').addEventListener('input', (e) => { prefs.level = +e.target.value; store(PREFS_KEY, prefs); renderSetup(); });
+  $('level').addEventListener('input', (e) => { prefs.level = +e.target.value; savePrefs(); renderSetup(); });
   $('level-ticks').addEventListener('click', (e) => {
     const t = e.target.closest('span[data-v]');
     if (!t || engineOk === false) return;
-    prefs.level = +t.dataset.v; store(PREFS_KEY, prefs); SFX.click(); renderSetup();
+    prefs.level = +t.dataset.v; savePrefs(); SFX.click(); renderSetup();
   });
   for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-autoflip', 'autoFlip']]) {
-    $(id).addEventListener('change', (e) => { prefs[key] = e.target.checked; store(PREFS_KEY, prefs); renderSetup(); });
+    $(id).addEventListener('change', (e) => { prefs[key] = e.target.checked; savePrefs(); renderSetup(); });
   }
-  $('opt-fen').addEventListener('input', (e) => { prefs.fen = e.target.value.trim(); store(PREFS_KEY, prefs); $('fen-note').classList.add('hidden'); renderSetup(); });
+  $('opt-fen').addEventListener('input', (e) => { prefs.fen = e.target.value.trim(); savePrefs(); $('fen-note').classList.add('hidden'); renderSetup(); });
   for (const el of document.querySelectorAll('.mini-piece')) el.style.backgroundImage = pieceUrl(el.dataset.p);
   document.querySelector('.emblem').style.backgroundImage = pieceUrl('wN');
 
@@ -296,7 +455,7 @@
 
   function renderResume() {
     const slot = $('resume-slot');
-    const data = load(SAVE_KEY);
+    const data = load(saveKeyFor(roster.current));
     if (!data || !Array.isArray(data.moves) || data.result) { slot.innerHTML = ''; return; }
     const who = data.mode === 'computer' ? `vs Computer · ${CE.levelById(data.level).name}` : 'vs a friend';
     const n = Math.ceil(data.moves.length / 2);
@@ -310,7 +469,7 @@
         <button class="icon-btn" id="discard-btn" title="Delete saved game">✕</button>
       </div>`;
     $('resume-btn').addEventListener('click', () => { SFX.click(); startGame(data); });
-    $('discard-btn').addEventListener('click', () => { drop(SAVE_KEY); renderResume(); });
+    $('discard-btn').addEventListener('click', () => { drop(saveKeyFor(roster.current)); renderResume(); });
   }
 
   /* ================= GAME LIFECYCLE ================= */
@@ -335,6 +494,7 @@
       evalScore: null,
       assisted: Object.assign({ hint: false, takeback: false }, cfg.assisted || {}),
       ratingDone: false,
+      playerId: roster.current,
     };
     selected = null; targets = []; hint = null; thinking = false; viewPly = null;
     clockSince = Date.now();
@@ -362,8 +522,8 @@
 
   function save() {
     if (!game) return;
-    if (game.result) { recordRating(); drop(SAVE_KEY); return; }
-    store(SAVE_KEY, {
+    if (game.result) { recordRating(); drop(saveKeyFor(game.playerId)); return; }
+    store(saveKeyFor(game.playerId), {
       v: 2, mode: game.mode, level: game.level, human: game.human,
       orientation: game.orientation, theme: game.theme, startFen: game.startFen,
       moves: game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || '')),
@@ -635,11 +795,12 @@
     announceResult();
   }
 
+  function playerName() { const p = playerById(game.playerId); return p ? p.name : 'You'; }
   function stripHTML(color) {
     const L = CE.levelById(game.level);
     let name, sub;
     if (game.mode === 'computer') {
-      if (color === game.human) { name = 'You'; sub = `Playing ${colorName(color)} · ${unratedReason() ? 'Unrated' : 'Rated'}`; }
+      if (color === game.human) { name = playerName(); sub = `Playing ${colorName(color)} · ${unratedReason() ? 'Unrated' : 'Rated'}`; }
       else { name = 'Computer'; sub = `${L.name} · ${L.rating}`; }
     } else { name = colorName(color); sub = ''; }
     const c = shown();
@@ -1235,8 +1396,8 @@
 
   $('mute-btn').addEventListener('click', () => {
     SFX.setMuted(!SFX.isMuted());
-    prefs.muted = SFX.isMuted();
-    store(PREFS_KEY, prefs);
+    prefs.muted = devicePrefs.muted = SFX.isMuted();
+    store(PREFS_KEY, devicePrefs);
     renderButtons();
   });
 
@@ -1247,7 +1408,7 @@
     const L = CE.levelById(game.level);
     const d = new Date();
     const names = game.mode === 'computer'
-      ? { [game.human]: 'You', [other(game.human)]: L.maia ? `Maia ${L.maia.slice(5)} (${L.name})` : `Stockfish (${L.name}, ${L.rating})` }
+      ? { [game.human]: playerName(), [other(game.human)]: L.maia ? `Maia ${L.maia.slice(5)} (${L.name})` : `Stockfish (${L.name}, ${L.rating})` }
       : { w: 'White', b: 'Black' };
     const r = game.result;
     const result = !r ? '*' : !r.winner ? '1/2-1/2' : r.winner === 'w' ? '1-0' : '0-1';
@@ -1369,7 +1530,7 @@
     if (!n || game.mode !== 'computer') return '';
     if (n.unrated) return `<div class="rating-line">Unrated: ${esc(n.unrated)}.</div>`;
     const d = n.after - n.before;
-    return `<div class="rating-line">Your rating: ${n.before} → <b data-from="${n.before}" data-to="${n.after}" data-suffix="${n.provisional ? '?' : ''}">${n.after}${n.provisional ? '?' : ''}</b>
+    return `<div class="rating-line">${n.name ? esc(possessive(n.name)) : 'Your'} rating: ${n.before} → <b data-from="${n.before}" data-to="${n.after}" data-suffix="${n.provisional ? '?' : ''}">${n.after}${n.provisional ? '?' : ''}</b>
       <span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${Math.abs(d)}</span></div>`;
   }
 

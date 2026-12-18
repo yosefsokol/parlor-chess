@@ -20,7 +20,11 @@ grandmaster, or against a friend on the same device. It shares its look with
   (the Glicko system), saved in your browser. It moves quickly over your first
   games and settles after about ten. Games where you take back a move, use a
   hint, turn on the evaluation bar, or start from a custom position are
-  unrated. Each device keeps its own rating.
+  unrated.
+- **Several players on one device.** Each player has their own name,
+  rating and history, settings and saved game. The Players list ranks
+  everyone by rating, so a club can share one iPad or laptop. Ratings and
+  names stay on that device.
 - **Clocks** with standard time controls: 1|0, 3|2, 5|0, 10|0, 15|10, 30|0.
 - **Review** any earlier move: tap a move in the list, or use the arrow keys.
 - **Evaluation bar** (optional) showing who is ahead.
