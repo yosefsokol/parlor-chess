@@ -1,23 +1,30 @@
-/* Parlor Chess: talks to the Stockfish engine and sets how strongly it plays.
+/* Parlor Chess: the computer levels, and the Stockfish engine.
 
-   Stockfish can aim at a rating between 1320 and 3190 on its own (UCI_Elo).
-   Those numbers are calibrated against other engines, not against people, so
-   the ratings below are rough guides. Stockfish has no setting below 1320, so
-   the three easiest levels search only a few moves ahead at its lowest skill,
-   and sometimes play a random legal move instead. "est" is the number the
-   personal rating (js/rating.js) uses for each level. */
+   Levels 3 to 5 are played by Maia (js/maia.js), networks trained on lichess
+   games to choose the moves people of a given rating choose. Their ratings
+   here were measured by playing them against Stockfish's rating-limited
+   settings (tools/level-match.js; see the README): Maia plays below the
+   rating it was trained on, so its levels show the measured number.
+   Stockfish plays the rest. It can aim at a rating between 1320 and 3190 on its own
+   (UCI_Elo), but those numbers are calibrated against other engines, not
+   against people, so the ratings below are rough guides. Stockfish has no
+   setting below 1320, so the two easiest levels search only a move or two
+   ahead at its lowest skill, and sometimes play a random legal move instead.
+   A Maia level also names a Stockfish rating to fall back on if its network
+   cannot be loaded. "est" is the number the personal rating (js/rating.js)
+   uses for each level. */
 'use strict';
 (function (root) {
   const LEVELS = [
-    { id: 1, est: 400,  name: 'Newcomer',     rating: '≈ 400',  random: 0.55, depth: 1 },
-    { id: 2, est: 700,  name: 'Beginner',     rating: '≈ 700',  random: 0.30, depth: 2 },
-    { id: 3, est: 1000,  name: 'Casual',       rating: '≈ 1000', random: 0.12, depth: 4 },
-    { id: 4, est: 1350,  name: 'Improving',    rating: '≈ 1350', elo: 1350 },
-    { id: 5, est: 1600,  name: 'Club player',  rating: '≈ 1600', elo: 1600 },
-    { id: 6, est: 1900,  name: 'Strong club',  rating: '≈ 1900', elo: 1900 },
-    { id: 7, est: 2200,  name: 'Expert',       rating: '≈ 2200', elo: 2200 },
-    { id: 8, est: 2500,  name: 'Master',       rating: '≈ 2500', elo: 2500 },
-    { id: 9, est: 2800,  name: 'Grandmaster',  rating: '≈ 2800', elo: 2800 },
+    { id: 1, est: 400,  name: 'Newcomer',      rating: '≈ 400',  random: 0.55, depth: 1 },
+    { id: 2, est: 700,  name: 'Beginner',      rating: '≈ 700',  random: 0.30, depth: 2 },
+    { id: 3, est: 1200, name: 'Casual',        rating: '≈ 1200', maia: 'maia-1100', elo: 1320 },
+    { id: 4, est: 1300, name: 'Improving',     rating: '≈ 1300', maia: 'maia-1500', elo: 1350 },
+    { id: 5, est: 1500, name: 'Club player',   rating: '≈ 1500', maia: 'maia-1900', elo: 1500 },
+    { id: 6, est: 1700, name: 'Strong club',   rating: '≈ 1700', elo: 1700 },
+    { id: 7, est: 1900, name: 'Tournament',    rating: '≈ 1900', elo: 1900 },
+    { id: 8, est: 2200, name: 'Expert',        rating: '≈ 2200', elo: 2200 },
+    { id: 9, est: 2500, name: 'Master',        rating: '≈ 2500', elo: 2500 },
     { id: 10, est: 3200, name: 'Full strength', rating: '3000+' },
   ];
   const DEFAULT_LEVEL = 4;

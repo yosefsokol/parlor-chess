@@ -6,7 +6,11 @@
  *
  *   node tools/level-match.js <levelA> <levelB> [games=20] [seed=1]
  *
- * Colors alternate every game. Games longer than 300 half-moves count as
+ * A side can also be "sf1500" (Stockfish aiming at that rating, as the
+ * rating-limited levels do) or "maia-1500" (that Maia network; "maia-1500@top"
+ * always plays its likeliest move instead of choosing at random), to compare
+ * settings that are not levels. Maia levels play their network, picking moves
+ * as the game does. Colors alternate every game. Games longer than 300 half-moves count as
  * draws. Prints the score from levelB's side.
  */
 'use strict';
@@ -18,7 +22,32 @@ global.window = {};
 require('../vendor/chess.js/chess.js');
 const { Chess } = global.window.ChessJS;
 delete global.window;
-const { EngineClient, levelById } = require('../js/engine.js');
+const fs = require('fs');
+const { EngineClient, levelById, LEVELS } = require('../js/engine.js');
+const Maia = require('../js/maia.js');
+
+/** A level number, or "sfNNNN" / "maia-NNNN" for a setting outside the levels. */
+function sideFor(arg) {
+  let m = /^sf(\d{4})$/.exec(arg);
+  if (m) {
+    const id = 10000 + +m[1];
+    if (!LEVELS.some((l) => l.id === id)) LEVELS.push({ id, est: +m[1], name: `Stockfish ${m[1]}`, rating: m[1], elo: +m[1] });
+    return levelById(id);
+  }
+  m = /^(maia-\d{4})(@top)?$/.exec(arg);
+  if (m) return { id: arg, name: `Maia ${m[1].slice(5)}${m[2] ? ' (likeliest move)' : ''}`, maia: m[1], top: !!m[2] };
+  const L = levelById(+arg);
+  if (L.id !== +arg) throw new Error('no such level: ' + arg);
+  return L;
+}
+const nets = {};
+function maiaNet(name) {
+  if (!nets[name]) {
+    const buf = fs.readFileSync(path.join(__dirname, '../vendor/maia', name + '.bin'));
+    nets[name] = new Maia.MaiaNet(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  }
+  return nets[name];
+}
 
 function nodeWorker() {
   // Each require() of the engine file shares one engine, so load a fresh copy
@@ -48,10 +77,10 @@ function mulberry32(seed) {
 }
 
 async function main() {
-  const [a, b] = [+process.argv[2], +process.argv[3]];
+  if (!process.argv[3]) { console.error('usage: level-match.js <levelA> <levelB> [games] [seed]'); process.exit(2); }
+  const A = sideFor(process.argv[2]), B = sideFor(process.argv[3]);
   const games = +(process.argv[4] || 20);
   const rng = mulberry32(+(process.argv[5] || 1));
-  if (!a || !b) { console.error('usage: level-match.js <levelA> <levelB> [games] [seed]'); process.exit(2); }
   const engA = new EngineClient({ createWorker: nodeWorker, Chess, rng });
   const engB = new EngineClient({ createWorker: nodeWorker, Chess, rng });
   await Promise.all([engA.ready, engB.ready]);
@@ -64,7 +93,16 @@ async function main() {
     while (!chess.isGameOver() && chess.history().length < 300) {
       const whiteToMove = chess.turn() === 'w';
       const useB = whiteToMove === bIsWhite;
-      const m = await (useB ? engB : engA).bestMove(chess.fen(), useB ? b : a);
+      const side = useB ? B : A;
+      let m;
+      if (side.maia) {
+        const c = new Chess(); const fens = [c.fen()];
+        for (const h of chess.history()) { c.move(h); fens.push(c.fen()); }
+        const legal = chess.moves({ verbose: true });
+        const out = maiaNet(side.maia).forward(Maia.encode(fens));
+        const probs = Maia.moveProbabilities(out, legal, chess.turn());
+        m = (side.top ? probs.reduce((x, y) => (y.p > x.p ? y : x)) : Maia.pickMove(probs, rng)).move;
+      } else m = await (useB ? engB : engA).bestMove(chess.fen(), side.id);
       chess.move(m);
     }
     let r = 0.5;
@@ -77,7 +115,7 @@ async function main() {
   // Rating gap implied by the score, clamped away from 0% and 100%.
   const p = Math.min(Math.max(pct, 0.5 / games), 1 - 0.5 / games);
   const diff = Math.round(-400 * Math.log10(1 / p - 1));
-  console.log(`${levelById(b).name} (level ${b}) vs ${levelById(a).name} (level ${a}): ` +
+  console.log(`${B.name} (${process.argv[3]}) vs ${A.name} (${process.argv[2]}): ` +
     `${scoreB}/${games} = ${(pct * 100).toFixed(0)}%  [${results.join('')}]  implied gap ≈ ${diff >= 0 ? '+' : ''}${diff}`);
   engA.terminate(); engB.terminate();
   process.exit(0);

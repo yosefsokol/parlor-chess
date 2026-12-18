@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const CACHE_NAME = `parlor-chess-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -21,9 +21,14 @@ const PRECACHE = [
   './js/rating.js',
   './js/sound.js',
   './js/ui.js',
+  './js/maia-tables.js',
+  './js/maia.js',
   './vendor/chess.js/chess.js',
   './vendor/stockfish/stockfish-19-lite-single.js',
   './vendor/stockfish/stockfish-19-lite-single.wasm',
+  './vendor/maia/maia-1100.bin',
+  './vendor/maia/maia-1500.bin',
+  './vendor/maia/maia-1900.bin',
   './fonts/inter-var.woff2',
   './fonts/playfair-var.woff2',
   './icons/icon-192.png',

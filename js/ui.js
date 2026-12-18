@@ -145,18 +145,66 @@
       if (game) renderAll();
     });
 
+  /* ================= MAIA (the human-style levels) ================= */
+  // The single-file build embeds each model and the worker code in the page;
+  // the website loads them from files.
+  function loadMaiaModel(name) {
+    const el = document.getElementById('model-' + name);
+    if (el) {
+      const bin = atob(el.textContent.trim());
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return Promise.resolve(bytes.buffer);
+    }
+    return fetch(`vendor/maia/${name}.bin`).then((r) => {
+      if (!r.ok) throw new Error(`could not load ${name} (${r.status})`);
+      return r.arrayBuffer();
+    });
+  }
+  function createMaiaWorker() {
+    if (typeof Worker === 'undefined') return null;
+    const src = document.getElementById('maia-src');
+    if (src) return new Worker(URL.createObjectURL(new Blob([src.textContent], { type: 'text/javascript' })));
+    return new Worker('js/maia.js');
+  }
+  const maia = new Maia.MaiaClient({ loadModel: loadMaiaModel, createWorker: createMaiaWorker });
+  let maiaBroken = false;   // a model failed to load: Stockfish stands in for this session
+
+  /** Every position of the game so far, as FEN strings, oldest first. */
+  function gameFens() {
+    const c = new Chess(game.startFen);
+    const fens = [c.fen()];
+    for (const m of game.chess.history({ verbose: true })) { c.move(m.san); fens.push(c.fen()); }
+    return fens;
+  }
+
+  /** A move from Maia, or null if the level is not a Maia level (or Maia is unavailable). */
+  async function maiaMove(L) {
+    if (!L.maia || maiaBroken) return null;
+    try {
+      const probs = await maia.probabilities(L.maia, gameFens(), game.chess.moves({ verbose: true }));
+      const m = Maia.pickMove(probs).move;
+      return { from: m.from, to: m.to, promotion: m.promotion };
+    } catch (e) {
+      maiaBroken = true;
+      console.warn('Maia unavailable:', e && e.message);
+      toast('The human-style opponent could not load here, so Stockfish is playing this level instead.');
+      return null;
+    }
+  }
+
   /* ================= SETUP SCREEN ================= */
   const SEGS = { 'seg-mode': 'mode', 'seg-color': 'color', 'seg-theme': 'theme', 'seg-clock': 'clock' };
   const BLURBS = {
     1: 'Still learning how the pieces move. Leaves pieces hanging.',
     2: 'Knows the rules but misses simple threats.',
-    3: 'Plays sensible moves and still blunders now and then.',
-    4: 'A steady scholastic player who grabs any loose piece.',
-    5: 'A good school team board. Few free gifts.',
-    6: 'A strong club player with real plans.',
-    7: 'Tournament expert. Very hard to trick.',
-    8: 'Master strength. A draw here is something to be proud of.',
-    9: 'Grandmaster strength. Good luck.',
+    3: 'Human style. Learned from the games of 1100-rated players online.',
+    4: 'Human style. Learned from the games of 1500-rated players online.',
+    5: 'Human style. Learned from the games of 1900-rated players online.',
+    6: 'Stockfish held to club strength. Sharp at tactics.',
+    7: 'Stockfish at tournament strength. Few gifts.',
+    8: 'Stockfish at expert strength. Very hard to trick.',
+    9: 'Stockfish at master strength. A draw is something to be proud of.',
     10: 'Stockfish at full power, stronger than any human.',
   };
 
@@ -302,6 +350,8 @@
     buildSquares();
     syncPieces(true);
     engine.newGame();
+    const LV = CE.levelById(game.level);
+    if (game.mode === 'computer' && LV.maia && !maiaBroken) maia.ensure(LV.maia).catch(() => {}); // load it while the pieces are set out
     game.result = checkResult();
     game.ratingDone = !!game.result; // a finished position loaded from a save is not rated again
     save();
@@ -972,7 +1022,11 @@
     // With a clock, spend a sensible share of the time left.
     const maxMs = game.clock ? liveClock(me) / 30 + game.clock.inc * 0.8 : undefined;
     let mv;
-    try { mv = await engine.bestMove(fen, game.level, { maxMs }); }
+    try {
+      const L = CE.levelById(game.level);
+      mv = await maiaMove(L);
+      if (!mv && game && token === thinkToken) mv = await engine.bestMove(fen, game.level, { maxMs });
+    }
     catch (e) {
       if (token !== thinkToken) return;
       thinking = false;
@@ -980,9 +1034,9 @@
       toast('The computer could not choose a move. Try Take back, or start a new game.');
       return;
     }
-    // Shallow levels answer instantly, which feels abrupt: pause like a person would.
+    // Shallow levels and Maia answer almost at once, which feels abrupt: pause like a person would.
     const L = CE.levelById(game ? game.level : 1);
-    let minWait = L.depth ? 550 + Math.random() * 650 : 350;
+    let minWait = L.depth ? 550 + Math.random() * 650 : L.maia ? 600 + Math.random() * 900 : 350;
     if (game && game.clock) minWait = Math.min(minWait, liveClock(me) / 40);
     const wait = minWait - (Date.now() - started);
     if (wait > 0) await sleep(wait);
@@ -1193,7 +1247,7 @@
     const L = CE.levelById(game.level);
     const d = new Date();
     const names = game.mode === 'computer'
-      ? { [game.human]: 'You', [other(game.human)]: `Stockfish (${L.name}, ${L.rating})` }
+      ? { [game.human]: 'You', [other(game.human)]: L.maia ? `Maia ${L.maia.slice(5)} (${L.name})` : `Stockfish (${L.name}, ${L.rating})` }
       : { w: 'White', b: 'Black' };
     const r = game.result;
     const result = !r ? '*' : !r.winner ? '1/2-1/2' : r.winner === 'w' ? '1-0' : '0-1';
@@ -1350,5 +1404,5 @@
 
   renderSetup();
   // For testing in the browser console.
-  window.PARLOR = { get game() { return game; }, engine, startGame, view };
+  window.PARLOR = { get game() { return game; }, engine, maia, get maiaBroken() { return maiaBroken; }, startGame, view };
 })();

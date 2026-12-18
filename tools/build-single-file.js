@@ -5,7 +5,8 @@
  *
  *   node tools/build-single-file.js
  *
- * Output: dist/parlor-chess.html (about 3 MB, most of it the chess engine)
+ * Output: dist/parlor-chess.html (about 8 MB: the Maia networks are about
+ * 5 MB of it, the Stockfish engine most of the rest)
  *
  * What it does:
  *   - inlines css/style.css with the two fonts embedded as base64
@@ -15,6 +16,8 @@
  *     worker. A page opened as a file may not load the engine's .wasm file,
  *     so its bytes go inside the worker code, and the worker's one request
  *     for that file is answered from them.
+ *   - embeds the three Maia networks (base64) and js/maia.js as text, so the
+ *     human-style levels can run in a worker without loading any file
  *   - drops the web-app manifest and the service worker, which only work when
  *     the game is served from a website
  *
@@ -93,9 +96,16 @@ html = html.replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, rel) =>
 html = html.replace(/<script src="([^"]+)"><\/script>/g, (_, rel) =>
   `<script>/* ${rel} */\n${guardScript(read(rel), rel)}\n</script>`);
 
-// The engine source goes before the scripts, as inert text.
+// The engine source, Maia's worker code and its networks go before the
+// scripts, as inert text.
+const MAIA_MODELS = fs.readdirSync(path.join(ROOT, 'vendor/maia')).filter((f) => /^maia-\d+\.bin$/.test(f)).sort();
+if (MAIA_MODELS.length !== 3) throw new Error('expected three Maia models in vendor/maia, found ' + MAIA_MODELS.length);
+const maiaBlocks = MAIA_MODELS.map((f) =>
+  `<script type="text/plain" id="model-${f.replace('.bin', '')}">${b64('vendor/maia/' + f)}</script>`).join('\n');
 html = replaceOnce(html, /<script>\/\* vendor\/chess\.js/,
-  `<script type="text/plain" id="stockfish-src">${engineWorkerSource()}</script>\n<script>/* vendor/chess.js`, 'first inlined script');
+  `<script type="text/plain" id="stockfish-src">${engineWorkerSource()}</script>\n` +
+  `<script type="text/plain" id="maia-src">${guardScript(read('js/maia.js'), 'js/maia.js')}</script>\n` +
+  `${maiaBlocks}\n<script>/* vendor/chess.js`, 'first inlined script');
 
 const leftover = html.match(/\s(?:src|href)="(?!data:|#|https?:)[^"]+"/g);
 if (leftover) throw new Error('still references local files: ' + leftover.join(', '));

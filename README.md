@@ -6,9 +6,16 @@ grandmaster, or against a friend on the same device. It shares its look with
 
 ## Features
 
-- **Ten computer levels**, from about 400 to full strength (3000+). The
-  computer is [Stockfish](https://stockfishchess.org), the strongest
-  open-source chess engine, running inside the page.
+- **Ten computer levels**, from about 400 to full strength (3000+).
+  - Levels 3 to 5 play in a **human style**. They use
+    [Maia](https://maiachess.com), networks trained on millions of online
+    games to choose the moves that people of a given rating choose (the
+    1100, 1500 and 1900 networks). They make plans and mistakes the way
+    people do.
+  - The other levels use [Stockfish](https://stockfishchess.org), the
+    strongest open-source chess engine. It also gives the hints and the
+    evaluation bar.
+  - Both run inside the page, with no internet needed once loaded.
 - **Your rating.** Rated games against the computer give you a personal rating
   (the Glicko system), saved in your browser. It moves quickly over your first
   games and settles after about ten. Games where you take back a move, use a
@@ -31,8 +38,8 @@ grandmaster, or against a friend on the same device. It shares its look with
 Safari, tap Share, then **Add to Home Screen**: it then works like an app,
 offline too.
 
-**As one file:** `dist/parlor-chess.html` (about 2.7 MB) is the whole game,
-engine included. Email it or double-click it. It has been tested in Chrome.
+**As one file:** `dist/parlor-chess.html` (about 11 MB) is the whole game,
+engines included. Email it or double-click it. It has been tested in Chrome.
 Phones generally will not run an emailed HTML file, so send phone users the
 link instead.
 
@@ -48,23 +55,52 @@ so installed copies pick up the change.
 
 ## About the computer's ratings
 
-Stockfish can aim at a rating between 1320 and 3190 on its own. Those numbers
-are calibrated against other engines, not people, so every rating shown is
-approximate. Below 1320 Stockfish has no setting, so levels 1 to 3 search only
-a few moves ahead and sometimes play a random move.
+Every rating shown is approximate, and all of them are on one scale:
+Stockfish's own. Stockfish can aim at a rating between 1320 and 3190
+(levels 6 to 9 use it). Those numbers are calibrated against other engines,
+not people, so how they compare with a school, USCF or chess.com rating
+still has to be checked against real players.
+
+Below 1320 Stockfish has no setting, so levels 1 and 2 search only a move or
+two ahead and sometimes play a random move.
+
+**The Maia levels were measured, not taken from their names.** Maia picks
+a move at random in proportion to how likely people at its rating are to
+play it, which gives varied, human games. Played that way against
+Stockfish's settings and against each other (about 600 games in all), the
+networks came out well below their names and closer together:
+
+| Network | Measured | ± |
+|---|---|---|
+| Maia 1100 | 1205 | 38 |
+| Maia 1300 | 1243 | 33 |
+| Maia 1500 | 1316 | 34 |
+| Maia 1700 | 1413 | 36 |
+| Maia 1900 | 1509 | 48 |
+
+So the game uses the 1100, 1500 and 1900 networks for levels 3, 4 and 5,
+labelled 1200, 1300 and 1500, and Stockfish at 1700 and 1900 for levels 6
+and 7. Maia's own lichess bots always play the single likeliest move, which
+is stronger. A later version may use that to reach higher.
 
 `tools/level-match.js` plays the computer against itself to check the levels
-are in the right order:
+are in the right order (it also takes `sf1500` for a Stockfish rating, or
+`maia-1500` for a Maia network):
 
 ```bash
 node tools/level-match.js 3 4 24
 ```
 
-In testing, each level beat the one below it: level 2 scored 77% against
-level 1 (30 games), level 3 93% against level 2 (30 games), level 4 88%
-against level 3 (24 games), level 5 100% against level 4 (12 games). The order
-is solid. The size of each step is less certain, which also limits how exact
-your personal rating can be.
+Results so far:
+- Level 2 scored 77% against level 1 (30 games).
+- Level 3 (Maia 1100) scored 94% against level 2 (40 games).
+- Levels 3, 4 and 5 are in order through the Maia matches above.
+- Stockfish beat each Maia network at the same nominal rating by 60% to
+  89%, which is what puts Stockfish's 1700 and 1900 above level 5.
+- Level 8 scored 94% against Maia 1900, which is level 5 (36 games).
+
+The order is solid. Each step's size is less certain (about ±40 to ±110
+points), which also limits how exact your personal rating can be.
 
 ## License
 
