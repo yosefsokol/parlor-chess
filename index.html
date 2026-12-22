@@ -43,6 +43,7 @@
   <symbol id="i-prev" viewBox="0 0 24 24"><g fill="currentColor"><path d="M16 6v12l-9-6z"/></g></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><g fill="currentColor"><path d="M8 6v12l9-6z"/></g></symbol>
   <symbol id="i-last" viewBox="0 0 24 24"><g fill="currentColor"><path d="M5 6v12l9-6z"/></g><path d="M18 6v12"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.300L12 17.100l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z"/></symbol>
 </svg>
 
 <!-- ======= SETUP SCREEN ======= -->
@@ -71,7 +72,10 @@
       </div>
 
       <div class="field" id="level-field">
-        <div class="field-label"><label for="opp-num">Computer's rating</label> <span id="level-readout"></span></div>
+        <div class="field-label">Play against <span id="level-readout"></span></div>
+        <div id="cast"></div>
+        <div id="char-card"></div>
+        <div id="any-rating">
         <div class="opp-row">
           <div class="opp-slide">
             <input type="range" id="opp" min="400" max="3200" step="10" value="1200" aria-label="Computer's rating">
@@ -80,16 +84,8 @@
           <input type="number" id="opp-num" min="400" max="3200" step="1" inputmode="numeric" title="Type any rating from 400 to 3200">
         </div>
         <div class="level-blurb"><span id="level-blurb"></span><button class="chip-btn" id="match-btn" title="Play someone rated like you"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg> <span></span></button></div>
-        <div id="engine-note" class="note hidden"></div>
-      </div>
-
-      <div class="field" id="color-field">
-        <div class="field-label">You play</div>
-        <div class="seg" id="seg-color">
-          <button data-v="w" class="on"><span class="mini-piece" data-p="wK"></span> White</button>
-          <button data-v="r"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> Random</button>
-          <button data-v="b"><span class="mini-piece" data-p="bK"></span> Black</button>
         </div>
+        <div id="engine-note" class="note hidden"></div>
       </div>
     </div>
 
@@ -101,6 +97,15 @@
           <button data-v="practice"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg> Practice</button>
         </div>
         <div class="field-help" id="kind-help"></div>
+      </div>
+
+      <div class="field" id="color-field">
+        <div class="field-label">You play</div>
+        <div class="seg" id="seg-color">
+          <button data-v="w" class="on"><span class="mini-piece" data-p="wK"></span> White</button>
+          <button data-v="r"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> Random</button>
+          <button data-v="b"><span class="mini-piece" data-p="bK"></span> Black</button>
+        </div>
       </div>
 
       <div class="field">
@@ -131,6 +136,7 @@
         <summary>More options</summary>
       <label class="toggle" id="eval-row"><input type="checkbox" id="opt-eval"><span class="tg"></span><span>Evaluation bar <i>shows who is ahead, by the engine's judgment</i></span></label>
       <label class="toggle"><input type="checkbox" id="opt-dots" checked><span class="tg"></span><span>Show legal moves <i>dots on the squares a piece can reach</i></span></label>
+      <label class="toggle" id="chat-row"><input type="checkbox" id="opt-chat" checked><span class="tg"></span><span>Chat <i>characters text you during the game</i></span></label>
       <label class="toggle" id="autoflip-row"><input type="checkbox" id="opt-autoflip"><span class="tg"></span><span>Turn the board each move <i>for two players sharing one device</i></span></label>
       <label class="fen-row">Start from a position <i>(paste a FEN, or leave empty for the normal start)</i>
         <input type="text" id="opt-fen" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" spellcheck="false" autocomplete="off">
@@ -178,6 +184,10 @@
       <button class="btn act btn-ghost" id="new-btn" title="Back to the start screen"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></button>
     </div>
     <div id="analysis" class="hidden"></div>
+    <div id="chat" class="hidden">
+      <div id="chat-log" role="log" aria-live="polite" aria-label="Messages"></div>
+      <div class="chat-foot"><div id="chat-replies"></div><button id="chat-off" class="icon-btn" title="Turn chat off" aria-label="Turn chat off"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    </div>
     <div id="moves-panel">
       <div id="moves-header"><span id="opening">Moves</span> <span class="mh-buttons"><button id="copy-btn" class="icon-btn" title="Copy the moves (PGN) to paste elsewhere" aria-label="Copy the moves"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button><button id="mute-btn" class="icon-btn" title="Sound on or off" aria-label="Sound on or off"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg></button></span></div>
       <ol id="moves"></ol>
@@ -208,6 +218,9 @@
 <script src="js/sound.js"></script>
 <script src="js/maia-tables.js"></script>
 <script src="js/maia.js"></script>
+<script src="js/faces.js"></script>
+<script src="js/characters.js"></script>
+<script src="js/chat.js"></script>
 <script src="js/ui.js"></script>
 
 <!-- Offline support. Service workers only run over http/https, so this is a

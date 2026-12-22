@@ -6,6 +6,12 @@ grandmaster, or against a friend on the same device. It shares its look with
 
 ## Features
 
+- **Nine characters to play**, from Pip the mouse (400) to Cinder the dragon
+  (full strength). Each has their own openings, pace and way of talking. They
+  text you during the game, you tap replies, and they remember how your last
+  game went. Beat one in a rated game for a gold star. Everything they say is
+  written in `js/characters.js`: nothing is generated or sent anywhere, and
+  they never comment on how good a move was. Chat can be switched off.
 - **Play a computer of any rating**, from 400 to full strength. Slide to a
   rough strength, type an exact number, or match your own rating.
   - Up to about 1550 it plays in a **human style**, using

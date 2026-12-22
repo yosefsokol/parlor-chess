@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const CACHE_NAME = `parlor-chess-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -22,6 +22,9 @@ const PRECACHE = [
   './js/analysis.js',
   './js/openings.js',
   './js/sound.js',
+  './js/faces.js',
+  './js/characters.js',
+  './js/chat.js',
   './js/ui.js',
   './js/maia-tables.js',
   './js/maia.js',

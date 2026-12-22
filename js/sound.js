@@ -49,6 +49,7 @@
     lose() { [392, 330, 262].forEach((f, i) => tone(f, 0.26, 'triangle', 0.06, i * 0.17)); },
     draw() { tone(523, 0.25, 'triangle', 0.06); tone(523, 0.3, 'triangle', 0.05, 0.22); },
     click() { tone(700, 0.03, 'triangle', 0.03); },
+    message() { tone(620, 0.05, 'sine', 0.035); tone(880, 0.07, 'sine', 0.03, 0.05); },
   };
   window.SFX = SFX;
 })();

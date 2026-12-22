@@ -45,11 +45,12 @@
   // Settings saved for the whole device: sound on or off, and the starting
   // settings for a new player. Each player keeps their own copy of the rest.
   const DEFAULT_PREFS = {
-    mode: 'computer', opp: CE.DEFAULT_RATING, kind: 'rated', color: 'w', theme: 'walnut', muted: false,
+    mode: 'computer', char: 'biscuit', chat: true, opp: CE.DEFAULT_RATING, kind: 'rated', color: 'w', theme: 'walnut', muted: false,
     clock: 'none', evalBar: false, dots: true, autoFlip: false, fen: '',
   };
   const devicePrefs = Object.assign({}, DEFAULT_PREFS, load(PREFS_KEY) || {});
   if (devicePrefs.level && !(load(PREFS_KEY) || {}).opp) devicePrefs.opp = CE.ratingOfLevel(devicePrefs.level);
+  if (!load(PREFS_KEY) || 'char' in load(PREFS_KEY)) { /* new here, or already choosing characters */ } else devicePrefs.char = null;
   SFX.setMuted(!!devicePrefs.muted);
 
   /* ================= PLAYERS ================= */
@@ -90,6 +91,8 @@
   function playerPrefs(p) {
     const o = Object.assign({}, DEFAULT_PREFS, p.prefs);
     if (!(p.prefs && p.prefs.opp) && o.level) o.opp = CE.ratingOfLevel(o.level); // settings from when there were ten levels
+    if (p.prefs && (p.prefs.opp || p.prefs.level) && !('char' in p.prefs)) o.char = null; // settings from before there were characters
+    if (o.char && !Characters.byId(o.char)) o.char = null;
     delete o.level;
     o.opp = CE.clampRating(o.opp);
     o.muted = !!devicePrefs.muted;
@@ -139,6 +142,7 @@
   function recordRating() {
     if (!game || !game.result || game.ratingDone) return;
     game.ratingDone = true;
+    if (foe()) remember(playerById(game.playerId), game.char, !game.result.winner ? 'd' : game.result.winner === game.human ? 'w' : 'l', !unratedReason() && humanMoves() > 0);
     const reason = unratedReason();
     const myMoves = game.chess.history({ verbose: true }).filter((m) => m.color === game.human).length;
     if (reason) { game.ratingNote = { unrated: reason }; return; }
@@ -148,11 +152,22 @@
     const player = playerById(game.playerId);
     if (!player) { game.ratingNote = { unrated: 'that player was removed' }; return; }
     const before = player.rating.r;
-    rate(player, game.opp, score, game.human, r.reason);
+    rate(player, game.opp, score, game.human, r.reason, game.char);
     game.ratingNote = { before: Math.round(before), after: Math.round(player.rating.r), provisional: Rating.isProvisional(player.rating), name: player.name };
   }
-  function rate(player, opp, score, color, reason) {
-    player.rating = Rating.update(player.rating, opp, score, { levelName: CE.opponentFor(opp).name, color, reason });
+  /** A character remembers how games with each player went. Only rated ones are counted. */
+  function remember(player, char, outcome, rated) {
+    if (!player) return;
+    player.met = player.met || {};
+    const m = player.met[char] || (player.met[char] = { w: 0, l: 0, d: 0 });
+    m.last = outcome;
+    if (rated && outcome === 'w' && !m.w && game) game.newStar = true;
+    if (rated) m[outcome]++;
+    saveRoster();
+  }
+  function rate(player, opp, score, color, reason, char) {
+    const who = Characters.byId(char);
+    player.rating = Rating.update(player.rating, opp, score, { levelName: who ? who.name : CE.opponentFor(opp).name, color, reason });
     saveRoster();
   }
   /** A saved game, read into today's form (older saves had levels and could turn unrated midway). */
@@ -364,6 +379,16 @@
     return fens;
   }
 
+  /** Characters have openings they like. While the game follows one, they usually play it. */
+  function bookMove() {
+    if (!foe() || game.startFen !== START_FEN || Math.random() < 0.12) return null;
+    const played = game.chess.history();
+    const next = foe().book[other(game.human)].map((l) => l.split(' ')).filter((l) => l.length > played.length && played.every((m, i) => m === l[i])).map((l) => l[played.length]);
+    const san = next[Math.floor(Math.random() * next.length)];
+    const m = san && game.chess.moves({ verbose: true }).find((x) => x.san === san);
+    return m ? { from: m.from, to: m.to } : null;
+  }
+
   /** A move from Maia, or null if this rating is above its range (or it is unavailable). */
   async function maiaMove(opp) {
     const mix = CE.maiaMix(opp);
@@ -403,13 +428,32 @@
     $('color-field').classList.toggle('hidden', !isComputer);
     $('kind-field').classList.toggle('hidden', !isComputer);
     $('autoflip-row').classList.toggle('hidden', isComputer);
+    // who to play: one of the characters, or the plain computer at any rating
+    const who = Characters.byId(prefs.char);
+    for (const b of $('cast').children) {
+      const on = (b.dataset.c || null) === (prefs.char || null);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      const met = b.dataset.c && me().met && me().met[b.dataset.c];
+      b.classList.toggle('beaten', !!(met && met.w));
+    }
+    $('any-rating').classList.toggle('hidden', !!who);
+    $('char-card').classList.toggle('hidden', !who);
+    if (who) {
+      const met = (me().met || {})[who.id];
+      const score = met && met.w + met.l + met.d ? `You: ${met.w} won, ${met.l} lost${met.d ? `, ${met.d} drawn` : ''}` : 'You have not played a rated game yet.';
+      $('char-card').innerHTML = `<b>${esc(who.name)} ${esc(who.kind)}</b> <span class="cc-rating">${esc(CE.opponentFor(who.rating).label)}</span>
+        <div>${esc(who.about)}</div><div class="cc-score">${score}</div>`;
+    }
+    $('opt-chat').checked = !!prefs.chat;
+    $('chat-row').classList.toggle('hidden', !isComputer);
     // the computer's rating
     const O = CE.opponentFor(prefs.opp);
     $('opp').value = O.rating;
     $('opp').disabled = $('opp-num').disabled = engineOk === false;
     $('opp').style.setProperty('--fill', (O.rating - CE.MIN_RATING) / (CE.MAX_RATING - CE.MIN_RATING));
     if (document.activeElement !== $('opp-num')) $('opp-num').value = O.rating;
-    $('level-readout').textContent = O.name;
+    $('level-readout').textContent = who ? '' : O.name;
     $('level-blurb').innerHTML = `${esc(O.about)} <i>${esc(O.style)}.</i>`;
     const mine = me().rating, same = Math.round(mine.r) === O.rating;
     $('match-btn').classList.toggle('hidden', !mine.games || same);
@@ -428,7 +472,7 @@
     renderRatingCard();
     $('rated-note').innerHTML = !isComputer ? 'Two players, one device. Not rated.'
       : custom ? 'Not rated, because it starts from a custom position.'
-      : rated ? `<b>Rated</b> against ${esc(O.name)}, ${esc(O.label)}` : `Practice against ${esc(O.name)}, ${esc(O.label)}`;
+      : `${rated ? '<b>Rated</b>' : 'Practice'} against ${esc(who ? who.name : O.name)}, ${esc(who ? CE.opponentFor(who.rating).label : O.label)}`;
   }
 
   for (const [id, key] of Object.entries(SEGS)) {
@@ -441,6 +485,15 @@
       renderSetup();
     });
   }
+  $('cast').innerHTML = Characters.CAST.map((c) => `<button data-c="${c.id}" title="${esc(c.name)} ${esc(c.kind)}">
+      <span class="cast-face">${Faces.face(c.id)}<span class="cast-star">${icon('star')}</span></span><span class="cast-name">${esc(c.name)}</span><small>${c.rating >= CE.MAX_RATING ? 'Max' : c.rating}</small></button>`).join('')
+    + `<button data-c="" title="The plain computer, at any rating you like"><span class="cast-face plain">${icon('cpu')}</span><span class="cast-name">Any</span><small>rating</small></button>`;
+  $('cast').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || engineOk === false) return;
+    prefs.char = b.dataset.c || null;
+    savePrefs(); SFX.click(); renderSetup();
+  });
   function setOpponent(r) { prefs.opp = CE.clampRating(r); savePrefs(); renderSetup(); }
   $('opp').addEventListener('input', (e) => setOpponent(e.target.value));
   // Typing: follow along once the number is in range, tidy it up on leaving the box.
@@ -452,7 +505,7 @@
   $('opp-num').addEventListener('focus', (e) => e.target.select());
   $('opp-num').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   $('match-btn').addEventListener('click', () => { SFX.click(); setOpponent(me().rating.r); });
-  for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-autoflip', 'autoFlip']]) {
+  for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-chat', 'chat'], ['opt-autoflip', 'autoFlip']]) {
     $(id).addEventListener('change', (e) => { prefs[key] = e.target.checked; savePrefs(); renderSetup(); });
   }
   $('opt-fen').addEventListener('input', (e) => { prefs.fen = e.target.value.trim(); savePrefs(); $('fen-note').classList.add('hidden'); renderSetup(); });
@@ -485,7 +538,7 @@
     const human = mode === 'computer' ? (prefs.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : prefs.color) : 'w';
     const clock = parseClock(prefs.clock);
     startGame({
-      mode, opp: prefs.opp, kind: prefs.kind, human, orientation: mode === 'friend' && prefs.autoFlip ? startFen.split(' ')[1] : human,
+      mode, opp: prefs.opp, char: prefs.char, kind: prefs.kind, human, orientation: mode === 'friend' && prefs.autoFlip ? startFen.split(' ')[1] : human,
       theme: prefs.theme, startFen, moves: [],
       clock: clock ? { base: clock.base, inc: clock.inc, w: clock.base, b: clock.base } : null,
       opts: { evalBar: !!prefs.evalBar, dots: !!prefs.dots, autoFlip: !!prefs.autoFlip },
@@ -508,7 +561,8 @@
       drop(saveKeyFor(p.id));
       if (saved.countsIfLeft) {
         const before = Math.round(p.rating.r);
-        rate(p, saved.opp, 0, saved.human, 'left');
+        rate(p, saved.opp, 0, saved.human, 'left', saved.char);
+        if (saved.char) remember(p, saved.char, 'l', true);
         toast(`Counted as a loss. ${possessive(p.name)} rating: ${before} → ${Math.round(p.rating.r)}.`);
       }
       closeModal();
@@ -521,8 +575,8 @@
     const slot = $('resume-slot');
     const data = readSave(load(saveKeyFor(roster.current)));
     if (!data) { slot.innerHTML = ''; return; }
-    const O = CE.opponentFor(data.opp);
-    const who = data.mode === 'computer' ? `${O.name}, ${O.label}${data.countsIfLeft ? ' · Rated' : ''}` : 'With a friend';
+    const O = CE.opponentFor(data.opp), ch = Characters.byId(data.char);
+    const who = data.mode === 'computer' ? `${ch ? ch.name : O.name}, ${O.label}${data.countsIfLeft ? ' · Rated' : ''}` : 'With a friend';
     const n = Math.ceil(data.moves.length / 2);
     slot.innerHTML = `
       <div class="resume-card">
@@ -564,11 +618,14 @@
       evalScore: null,
       ratingDone: false,
       playerId: roster.current,
+      char: null, talk: null, chat: [], // see CHAT
       analysis: null,       // see runAnalysis
       drawAsked: -99,       // the ply of the last draw offer to the computer
     };
     if (unratedReason()) game.kind = 'practice';
     else opts.evalBar = false;
+    const who = game.mode === 'computer' && Characters.byId(cfg.char);
+    if (who) { game.char = who.id; game.opp = who.rating; }
     selected = null; targets = []; hint = null; thinking = false; viewPly = null;
     clockSince = Date.now();
     closeModal();
@@ -584,6 +641,7 @@
     syncPieces(true);
     engine.newGame();
     if (game.mode === 'computer' && !maiaBroken) for (const m of CE.maiaMix(game.opp) || []) maia.ensure(m.net).catch(() => {}); // load while the pieces are set out
+    startChat(cfg.talk, cfg.chat);
     game.result = checkResult();
     game.ratingDone = !!game.result; // a finished position loaded from a save is not rated again
     save();
@@ -601,6 +659,7 @@
       moves: game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || '')),
       clock: game.clock ? { base: game.clock.base, inc: game.clock.inc, w: liveClock('w'), b: liveClock('b') } : null,
       opts: game.opts,
+      char: game.char, talk: game.talk ? game.talk.save() : null, chat: game.chat.slice(-30),
     });
   }
 
@@ -620,7 +679,7 @@
     SFX.click();
     const human = game.mode === 'computer' ? other(game.human) : 'w';
     startGame({
-      mode: game.mode, opp: game.opp, kind: game.kind, human,
+      mode: game.mode, opp: game.opp, char: game.char, kind: game.kind, human,
       orientation: game.mode === 'computer' ? human : (game.opts.autoFlip ? game.startFen.split(' ')[1] : 'w'),
       theme: game.theme, startFen: game.startFen, moves: [],
       clock: game.clock ? { base: game.clock.base, inc: game.clock.inc, w: game.clock.base, b: game.clock.base } : null,
@@ -872,13 +931,17 @@
     announceResult();
   }
 
+  /** The character across the board, or null for the plain computer or a friend. */
+  const foe = () => (game && game.char ? Characters.byId(game.char) : null);
+  /** Their name for a sentence: "Pip", "The computer" or "the computer". */
+  const foeName = (start = true) => (foe() ? foe().name : start ? 'The computer' : 'the computer');
   function playerName() { const p = playerById(game.playerId); return p ? p.name : 'You'; }
   function stripHTML(color) {
     const O = CE.opponentFor(game.opp);
     let name, sub;
     if (game.mode === 'computer') {
       if (color === game.human) { name = playerName(); sub = `Playing ${colorName(color)} · ${unratedReason() ? 'Practice' : 'Rated'}`; }
-      else { name = 'Computer'; sub = `${O.label} · ${O.name}`; }
+      else { name = foe() ? foe().name : 'Computer'; sub = `${O.label} · ${foe() ? foe().kind.replace(/^the /, '') : O.name}`; }
     } else { name = colorName(color); sub = ''; }
     const c = shown();
     // pieces this side has taken, grouped by kind, most valuable first
@@ -898,7 +961,7 @@
     const adv = mat[color] - mat[other(color)];
     const isThinking = thinking && game.mode === 'computer' && color !== game.human;
     return `
-      <span class="ps-avatar" style="background-image:${pieceUrl(color + 'K')}"></span>
+      ${foe() && color !== game.human ? `<span class="ps-avatar has-face">${Faces.face(game.char)}</span>` : `<span class="ps-avatar" style="background-image:${pieceUrl(color + 'K')}"></span>`}
       <span class="ps-text"><div class="ps-name">${esc(name)}${isThinking ? '<span class="thinking"><i></i><i></i><i></i></span>' : ''}</div>${sub ? `<div class="ps-sub">${esc(sub)}</div>` : ''}</span>
       <span class="ps-captured">${caps}${adv > 0 ? `<span class="adv">+${adv}</span>` : ''}</span>
       ${game.clock ? `<span class="clock" data-c="${color}"></span>` : ''}`;
@@ -922,7 +985,7 @@
       if (game.mode === 'computer') {
         return r.winner === game.human
           ? { title: 'You win!', detail: `${cap(how)}. Well played.`, icon: '🏆', mood: 'win' }
-          : { title: 'The computer wins', detail: `${cap(how)}. Go over the game to see where it turned.`, icon: '♟️', mood: 'lose' };
+          : { title: `${foeName()} wins`, detail: `${cap(how)}. Go over the game to see where it turned.`, icon: '♟️', mood: 'lose' };
       }
       return { title: `${colorName(r.winner)} wins`, detail: `${cap(how)}.`, icon: '🏆', mood: 'win' };
     }
@@ -950,7 +1013,7 @@
       html = `<span class="big">${esc(t.title)}</span>${esc(t.detail)}`;
     } else if (game.mode === 'computer') {
       if (c.turn() === game.human) html = c.inCheck() ? '<b>Check!</b> Your move. Get your king to safety.' : '<b>Your move.</b>';
-      else html = 'The computer is thinking…';
+      else html = `${esc(foeName())} is thinking…`;
     } else {
       html = `<b>${colorName(c.turn())} to move.</b>${c.inCheck() ? ' Check!' : ''}`;
     }
@@ -1055,6 +1118,7 @@
     $('draw-btn').disabled = !humanTurn || drawBusy || (game.mode === 'computer' && engineOk !== true);
     label('draw-btn', drawBusy ? 'Asking…' : 'Draw');
     $('mute-btn').innerHTML = icon(SFX.isMuted() ? 'mute' : 'sound');
+    renderChat();
     renderAnalysis();
   }
 
@@ -1139,6 +1203,108 @@
     const x = Math.min(col + 0.86, 7.78), y = Math.max(row + 0.14, 0.22);
     return `<g class="mark-badge ${mark}"><circle cx="${x}" cy="${y}" r="0.2"/><text x="${x}" y="${y + 0.085}">${Analysis.MARKS[mark].sign}</text></g>`;
   }
+
+  /* ================= CHAT ================= */
+  // game.chat holds the messages, [{ me, t }]. game.talk decides what the
+  // character says (js/chat.js). A message from them appears after a moment
+  // of typing. If the player turns chat off, they say nothing at all.
+  function startChat(talk, chat) {
+    if (!foe()) return;
+    const p = playerById(game.playerId), met = p && p.met && p.met[game.char];
+    const named = p && !/^player \d+$/i.test(p.name) ? p.name : null;
+    game.talk = new Chat.Talk(foe(), { name: named, state: talk });
+    game.chat = Array.isArray(chat) ? chat.slice() : [];
+    game.typing = 0; game.tapped = []; game.turnSince = Date.now(); game.slowSaid = 0;
+    chatDrawn = null;
+    if (!game.chat.length) botSays(game.talk.hello(met), 700);
+  }
+  function botSays(text, wait = 0) {
+    if (!text || !game || !game.talk || !prefs.chat) return;
+    const g = game;
+    g.typing++;
+    // Longer lines take longer to type, up to a point.
+    const pace = Math.min(1700, 500 + text.length * 14) * (g.clock && g.clock.base <= 180000 ? 0.5 : 1);
+    setTimeout(() => { if (game === g) renderChat(); }, wait);
+    setTimeout(() => {
+      g.typing = Math.max(0, g.typing - 1);
+      if (game !== g || !prefs.chat) return;
+      g.chat.push({ me: false, t: text });
+      SFX.message();
+      if (!g.result) save();
+      renderChat();
+    }, wait + pace);
+  }
+  /** After their move: say something about the board, now and then. */
+  function remark() {
+    if (!game.talk || !prefs.chat) return;
+    game.turnSince = Date.now();
+    const text = game.talk.remark(game.chess, game.human, {
+      opening: game.startFen === START_FEN ? openingName(plies()) : null,
+      lowTime: game.clock && game.clock.base >= 180000 && liveClock(game.human) < 30000,
+    });
+    if (text) botSays(text, 350);
+  }
+  function sayGoodbye() {
+    if (!game.talk || !game.result) return;
+    game.goodbye = game.talk.farewell(game.result, game.human);
+    game.tapped = [];
+    botSays(game.goodbye, 300);
+  }
+  // Someone thinking for a long time without a clock gets a gentle word, twice at most.
+  setInterval(() => {
+    if (!game || !game.talk || !prefs.chat || game.result || game.clock || thinking || document.hidden) return;
+    if (plies() < 2 || game.slowSaid >= 2 || game.chess.turn() !== game.human) return;
+    if (Date.now() - game.turnSince > 60000 * (1 + game.slowSaid * 2)) { game.slowSaid++; botSays(game.talk.say('slow')); }
+  }, 2000);
+
+  const chatStage = () => (game.result ? 'end' : plies() < 4 ? 'start' : 'middle');
+  function tapReply(key, text) {
+    if (!game || !game.talk) return;
+    const g = game;
+    g.chat.push({ me: true, t: text });
+    g.tapped.push(key);
+    // Lots of chatter on one move: a nudge back to the board.
+    const now = plies();
+    if (g.chatPly !== now) { g.chatPly = now; g.chatCount = 0; }
+    g.chatCount++;
+    const yourTurn = !g.result && g.chess.turn() === g.human;
+    botSays(g.talk.answer(g.chatCount === 4 && yourTurn ? 'nag' : key), 450);
+    renderChat();
+  }
+  let chatDrawn = null;
+  function renderChat() {
+    const box = $('chat'), on = !!(game && game.talk && prefs.chat);
+    box.classList.toggle('hidden', !on);
+    $('game-screen').classList.toggle('with-chat', on);
+    if (!on) { chatDrawn = null; return; }
+    const log = $('chat-log');
+    if (chatDrawn === null) { log.innerHTML = ''; chatDrawn = 0; }
+    log.querySelector('.typing')?.remove();
+    for (; chatDrawn < game.chat.length; chatDrawn++) {
+      const m = game.chat[chatDrawn], prev = game.chat[chatDrawn - 1];
+      const first = !m.me && (!prev || prev.me);
+      log.insertAdjacentHTML('beforeend', `<div class="msg ${m.me ? 'me' : 'them'}">${m.me ? '' : `<span class="msg-face">${first ? Faces.face(game.char) : ''}</span>`}<span class="bubble">${esc(m.t)}</span></div>`);
+    }
+    if (game.typing) log.insertAdjacentHTML('beforeend', `<div class="msg them typing"><span class="msg-face">${Faces.face(game.char)}</span><span class="bubble" aria-hidden="true"><i></i><i></i><i></i></span></div>`);
+    log.scrollTop = log.scrollHeight;
+    const keys = Chat.replyKeys(chatStage(), game.tapped), sig = keys.join() + game.tapped.length;
+    const row = $('chat-replies');
+    if (row.dataset.sig !== sig + game.char) {
+      row.dataset.sig = sig + game.char;
+      row.innerHTML = keys.map((k) => {
+        const words = Characters.REPLIES[k];
+        return `<button class="reply" data-k="${k}">${esc(words[game.tapped.filter((x) => x === k).length % words.length])}</button>`;
+      }).join('');
+    }
+  }
+  $('chat-replies').addEventListener('click', (e) => {
+    const b = e.target.closest('.reply');
+    if (b) tapReply(b.dataset.k, b.textContent);
+  });
+  $('chat-off').addEventListener('click', () => {
+    SFX.click(); prefs.chat = false; savePrefs(); renderChat();
+    toast('Chat is off. You can turn it on again under More options.');
+  });
 
   /* ================= REVIEWING EARLIER MOVES ================= */
   function view(ply) {
@@ -1243,7 +1409,7 @@
     const dots = an.moves.map((j, i) => (j.mark === 'blunder' || j.mark === 'mistake'
       ? `<circle class="${j.mark}" cx="${x(i + 1).toFixed(1)}" cy="${y(an.chances[i + 1]).toFixed(1)}" r="3"/>` : '')).join('');
     const at = drill ? drill.i : viewPly === null ? n : viewPly;
-    const who = (c) => (game.mode === 'friend' ? colorName(c) : c === game.human ? playerName() : 'Computer');
+    const who = (c) => (game.mode === 'friend' ? colorName(c) : c === game.human ? playerName() : foe() ? foe().name : 'Computer');
     const side = (c) => {
       const s = an[c];
       const bits = ['blunder', 'mistake', 'slip'].map((k) =>
@@ -1422,6 +1588,7 @@
     else if (m.captured) SFX.capture();
     else SFX.move();
     game.result = checkResult();
+    if (!game.result && game.mode === 'computer' && mover !== game.human) remark();
     save();
     renderAll();
     if (game.result) { requestEval(); announceResult(); return; }
@@ -1471,6 +1638,7 @@
    *  king can be seen first. */
   function announceResult() {
     const g = game;
+    sayGoodbye();
     const wait = g.result && g.result.winner ? 1250 : 600;
     setTimeout(() => { if (game === g && g.result && !g.analysis) showResult(); }, wait);
   }
@@ -1497,7 +1665,7 @@
     const maxMs = game.clock ? liveClock(me) / 30 + game.clock.inc * 0.8 : undefined;
     let mv;
     try {
-      mv = await maiaMove(game.opp);
+      mv = bookMove() || await maiaMove(game.opp);
       if (!mv && game && token === thinkToken) {
         const moves = game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || ''));
         mv = await engine.bestMove(fen, game.opp, { maxMs, start: game.startFen, moves });
@@ -1507,11 +1675,12 @@
       if (token !== thinkToken) return;
       thinking = false;
       renderAll();
-      toast('The computer could not choose a move. Try Take back, or start a new game.');
+      toast(`${foeName()} could not choose a move. Go back to the start screen and resume the game.`);
       return;
     }
     // Maia answers almost at once, which feels abrupt: pause like a person would.
-    let minWait = game && CE.opponentFor(game.opp).human ? 600 + Math.random() * 900 : 350;
+    let minWait = foe() ? (600 + Math.random() * 900) * foe().pace
+      : game && CE.opponentFor(game.opp).human ? 600 + Math.random() * 900 : 350;
     if (game && game.clock) minWait = Math.min(minWait, liveClock(me) / 40);
     const wait = minWait - (Date.now() - started);
     if (wait > 0) await sleep(wait);
@@ -1601,6 +1770,7 @@
     viewPly = null;
     drill = null; game.analysis = null;
     if (game.mode === 'computer') {
+      if (game.talk && Math.random() < 0.6) botSays(game.talk.say('takeback'));
       // Undo the computer's reply (if any) and then your last move.
       for (;;) {
         const m = game.chess.undo();
@@ -1634,6 +1804,7 @@
     if (!game || game.chess.fen() !== fen || !mv) { if (game) renderAll(); return; }
     const san = new Chess(fen).move(mv).san;
     hint = { from: mv.from, to: mv.to, san };
+    if (game.talk && Math.random() < 0.6) botSays(game.talk.say('hint'));
     save();
     renderAll();
   });
@@ -1662,7 +1833,7 @@
       return;
     }
     // The computer accepts only when it is not ahead, and not in the opening.
-    if (plies() < 20) { toast('The computer declines. It is too early in the game for a draw.'); return; }
+    if (plies() < 20) { toast(`${foeName()} declines. It is too early in the game for a draw.`); return; }
     // One offer every five moves, or asking would tell you what it thinks of its position.
     if (plies() - game.drawAsked < 10) { toast('You offered a draw a moment ago. Play on a little first.'); return; }
     game.drawAsked = plies();
@@ -1675,7 +1846,7 @@
     // The score is for the side to move, which is you: the computer's view is the reverse.
     const compCp = !s ? 9999 : s.mate !== undefined ? (s.mate < 0 ? 9999 : -9999) : -s.cp;
     if (compCp <= 25) endByAgreement();
-    else { renderButtons(); toast('The computer declines the draw.'); }
+    else { renderButtons(); toast(`${foeName()} declines the draw.`); }
   });
   function endByAgreement() {
     closeModal();
@@ -1692,7 +1863,7 @@
     const resigner = game.mode === 'computer' ? game.human : game.chess.turn();
     openModal(`
       <h2>Resign?</h2>
-      <div class="sub">${game.mode === 'computer' ? (unratedReason() ? 'The computer wins this practice game.' : 'The computer wins, and it counts toward your rating.') : `${colorName(resigner)} resigns and ${colorName(other(resigner))} wins.`}</div>
+      <div class="sub">${game.mode === 'computer' ? (unratedReason() ? `${foeName()} wins this practice game.` : `${foeName()} wins, and it counts toward your rating.`) : `${colorName(resigner)} resigns and ${colorName(other(resigner))} wins.`}</div>
       <div class="modal-buttons">
         <button class="btn btn-ghost" id="m-keep">Keep playing</button>
         <button class="btn btn-danger" id="m-resign">Resign</button>
@@ -1726,7 +1897,7 @@
     const O = CE.opponentFor(game.opp);
     const d = new Date();
     const names = game.mode === 'computer'
-      ? { [game.human]: playerName(), [other(game.human)]: `${O.human && !maiaBroken ? 'Maia' : 'Stockfish'} (${O.name}, ${O.label})` }
+      ? { [game.human]: playerName(), [other(game.human)]: foe() ? `${foe().name} ${foe().kind} (${O.label})` : `${O.human && !maiaBroken ? 'Maia' : 'Stockfish'} (${O.name}, ${O.label})` }
       : { w: 'White', b: 'Black' };
     const r = game.result;
     const result = !r ? '*' : !r.winner ? '1/2-1/2' : r.winner === 'w' ? '1-0' : '0-1';
@@ -1780,9 +1951,11 @@
     const t = resultText(game.result);
     SFX[t.mood]();
     openModal(`
-      <div class="trophy ${t.mood}">${t.icon}</div>
+      <div class="trophy ${t.mood}">${foe() ? Faces.face(game.char) : t.icon}</div>
       <h2>${esc(t.title)}</h2>
       <div class="sub">${esc(t.detail)}</div>
+      ${game.goodbye && prefs.chat ? `<div class="quote">${esc(game.goodbye)}</div>` : ''}
+      ${game.newStar ? `<div class="star-line">${icon('star')} A gold star for beating ${esc(foeName())}!</div>` : ''}
       ${ratingLine()}
       <div class="modal-buttons">
         <button class="btn ${canGoOver() ? 'btn-ghost' : 'btn-primary'}" id="m-rematch" title="${game.mode === 'computer' ? 'Play again with colors swapped' : 'Play again'}">Rematch</button>

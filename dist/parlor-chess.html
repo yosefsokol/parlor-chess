@@ -500,6 +500,54 @@ button { font-family: inherit; touch-action: manipulation; }
 .mark-badge.blunder circle { fill: #d13c2c; } .mark-badge.mistake circle { fill: #cf7a12; } .mark-badge.slip circle { fill: #2f7fb5; }
 .mark-badge text { fill: #fff; font: 800 .23px 'Inter', sans-serif; text-anchor: middle; }
 
+/* the characters */
+.face { display: block; width: 100%; height: 100%; border-radius: 50%; }
+#cast { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+#cast button {
+  display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px 7px; min-width: 0; cursor: pointer;
+  background: rgba(0,0,0,.2); border: 1px solid var(--line); border-radius: 12px; color: var(--text); transition: background .15s, border-color .15s;
+}
+#cast button:hover { border-color: #5c7062; }
+#cast button.on { background: #3a4a3e; border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+#cast button:focus-visible { outline: 2px solid var(--gold-bright); outline-offset: 2px; }
+.cast-face { position: relative; width: 46px; height: 46px; transition: transform .18s cubic-bezier(.3, 1.6, .5, 1); }
+#cast button.on .cast-face, #cast button:hover .cast-face { transform: scale(1.08); }
+.cast-face.plain { border-radius: 50%; background: #2a332c; border: 1px dashed #5c7062; display: flex; align-items: center; justify-content: center; font-size: 19px; color: var(--gold-bright); }
+.cast-star { display: none; position: absolute; right: -5px; bottom: -3px; width: 19px; height: 19px; border-radius: 50%; background: #1d2420; color: var(--gold-bright); align-items: center; justify-content: center; font-size: 12px; }
+.cast-star .ic { stroke-width: 1; }
+.beaten .cast-star { display: flex; }
+.cast-name { font-size: 12.5px; font-weight: 600; margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#cast small { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+#char-card { margin-top: 10px; font-size: 13.5px; line-height: 1.45; min-height: 4.35em; }
+#char-card b { color: var(--gold-bright); }
+.cc-rating { color: var(--text-dim); margin-left: 4px; font-variant-numeric: tabular-nums; }
+.cc-score { color: var(--text-dim); font-size: 12.5px; }
+#any-rating { margin-top: 12px; }
+.ps-avatar.has-face { background: none; }
+
+/* their messages */
+#chat { flex: 0 0 auto; display: flex; flex-direction: column; background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+#chat-log { height: clamp(120px, 21vh, 190px); overflow-y: auto; padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 5px; scrollbar-width: thin; scrollbar-color: #4a564c transparent; }
+#chat-log > :first-child { margin-top: auto; }
+.msg { display: flex; align-items: flex-end; gap: 7px; max-width: 92%; animation: msg-in .25s cubic-bezier(.25, 1.3, .5, 1); }
+.msg.me { align-self: flex-end; }
+.msg-face { width: 26px; height: 26px; flex: 0 0 auto; align-self: flex-start; margin-top: 3px; }
+.bubble { padding: 7px 11px; border-radius: 14px; font-size: 14px; line-height: 1.38; background: #34423a; color: var(--text); border-bottom-left-radius: 5px; overflow-wrap: anywhere; }
+.me .bubble { background: linear-gradient(180deg, var(--gold-bright), var(--gold)); color: #241c05; border-bottom-left-radius: 14px; border-bottom-right-radius: 5px; font-weight: 500; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+.typing .bubble { display: inline-flex; gap: 4px; padding: 11px 12px; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: #a8b5ab; animation: blink 1s infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+.chat-foot { display: flex; align-items: center; gap: 4px; padding: 6px 4px 7px 9px; }
+#chat-replies { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+#chat-replies::-webkit-scrollbar { display: none; }
+.reply { flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--gold-bright); background: rgba(232,195,74,.08); border: 1px solid rgba(232,195,74,.4); border-radius: 17px; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+.reply:hover { background: rgba(232,195,74,.18); }
+.reply:active { transform: scale(.96); }
+#modal .trophy .face { width: 84px; height: 84px; }
+.quote { margin: 12px auto 0; padding: 9px 14px; border-radius: 14px; background: #34423a; font-size: 14.5px; line-height: 1.4; max-width: 330px; }
+.star-line { margin-top: 12px; font-weight: 700; color: var(--gold-bright); }
+
 /* ============ MODAL & TOAST ============ */
 #modal-backdrop {
   animation: fade-in .22s ease-out;
@@ -576,6 +624,9 @@ button { font-family: inherit; touch-action: manipulation; }
   #actions .btn { font-size: 12px; padding: 7px 2px 6px; min-height: 48px; }
   /* the step buttons stay by the board; after a game, so does what it says about each move */
   #moves-panel { order: 4; }
+  #chat { order: 0; }
+  #chat-log { height: 86px; }
+  #game-screen.over #chat { order: 3; }
   #analysis { order: 3; }
   #review-bar { order: 2; padding: 3px; }
   #review-bar .icon-btn { min-width: 58px; min-height: 42px; }
@@ -588,6 +639,7 @@ button { font-family: inherit; touch-action: manipulation; }
 /* ============ LANDSCAPE PHONES ============ */
 /* Short and wide: board on the left at full height, panel on the right. */
 @media (max-height: 520px) and (orientation: landscape) {
+  #chat-log { height: 84px; }
   html, body { overflow: hidden; }
   #game-screen {
     --frame: 6px; --strip-h: 30px;
@@ -632,7 +684,7 @@ button { font-family: inherit; touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .piece { transition: none; }
   .thinking i { animation: none; opacity: .8; }
-  .piece.enter, .piece.shake, .piece.captured, .ps-captured .cap.new, #moves .mv.fresh,
+  .msg, .typing i, .piece.enter, .piece.shake, .piece.captured, .ps-captured .cap.new, #moves .mv.fresh,
   .sq.target::after, .sq.check::after, .sq.last-to::before, #arrows .hint-arrow,
   body::before, #setup-screen::before, #modal .trophy, #toast, #modal-backdrop, #modal, .setup-card { animation: none !important; }
   .piece.fallen { animation-duration: 1ms !important; animation-delay: 0s !important; }
@@ -839,6 +891,15 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
   #opp-num { width: 78px; }
 }
 
+/* an upright tablet: leave room for the messages under the board */
+@media (min-width: 641px) and (max-width: 900px) and (min-height: 700px) {
+  #game-screen.with-chat {
+    --bsize: min(calc(100vw - 24px - 2 * var(--frame) - var(--evalw)), calc(100vh - 2 * var(--strip-h) - 2 * var(--frame) - 350px), 760px);
+  }
+  #chat-log { height: 130px; }
+}
+@media (max-width: 359px) { .cast-name { font-size: 11px; } .cast-face { width: 40px; height: 40px; } }
+
 </style>
 </head>
 <body>
@@ -868,6 +929,7 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
   <symbol id="i-prev" viewBox="0 0 24 24"><g fill="currentColor"><path d="M16 6v12l-9-6z"/></g></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><g fill="currentColor"><path d="M8 6v12l9-6z"/></g></symbol>
   <symbol id="i-last" viewBox="0 0 24 24"><g fill="currentColor"><path d="M5 6v12l9-6z"/></g><path d="M18 6v12"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.300L12 17.100l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z"/></symbol>
 </svg>
 
 <!-- ======= SETUP SCREEN ======= -->
@@ -896,7 +958,10 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
       </div>
 
       <div class="field" id="level-field">
-        <div class="field-label"><label for="opp-num">Computer's rating</label> <span id="level-readout"></span></div>
+        <div class="field-label">Play against <span id="level-readout"></span></div>
+        <div id="cast"></div>
+        <div id="char-card"></div>
+        <div id="any-rating">
         <div class="opp-row">
           <div class="opp-slide">
             <input type="range" id="opp" min="400" max="3200" step="10" value="1200" aria-label="Computer's rating">
@@ -905,16 +970,8 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
           <input type="number" id="opp-num" min="400" max="3200" step="1" inputmode="numeric" title="Type any rating from 400 to 3200">
         </div>
         <div class="level-blurb"><span id="level-blurb"></span><button class="chip-btn" id="match-btn" title="Play someone rated like you"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg> <span></span></button></div>
-        <div id="engine-note" class="note hidden"></div>
-      </div>
-
-      <div class="field" id="color-field">
-        <div class="field-label">You play</div>
-        <div class="seg" id="seg-color">
-          <button data-v="w" class="on"><span class="mini-piece" data-p="wK"></span> White</button>
-          <button data-v="r"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> Random</button>
-          <button data-v="b"><span class="mini-piece" data-p="bK"></span> Black</button>
         </div>
+        <div id="engine-note" class="note hidden"></div>
       </div>
     </div>
 
@@ -926,6 +983,15 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
           <button data-v="practice"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg> Practice</button>
         </div>
         <div class="field-help" id="kind-help"></div>
+      </div>
+
+      <div class="field" id="color-field">
+        <div class="field-label">You play</div>
+        <div class="seg" id="seg-color">
+          <button data-v="w" class="on"><span class="mini-piece" data-p="wK"></span> White</button>
+          <button data-v="r"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg> Random</button>
+          <button data-v="b"><span class="mini-piece" data-p="bK"></span> Black</button>
+        </div>
       </div>
 
       <div class="field">
@@ -956,6 +1022,7 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
         <summary>More options</summary>
       <label class="toggle" id="eval-row"><input type="checkbox" id="opt-eval"><span class="tg"></span><span>Evaluation bar <i>shows who is ahead, by the engine's judgment</i></span></label>
       <label class="toggle"><input type="checkbox" id="opt-dots" checked><span class="tg"></span><span>Show legal moves <i>dots on the squares a piece can reach</i></span></label>
+      <label class="toggle" id="chat-row"><input type="checkbox" id="opt-chat" checked><span class="tg"></span><span>Chat <i>characters text you during the game</i></span></label>
       <label class="toggle" id="autoflip-row"><input type="checkbox" id="opt-autoflip"><span class="tg"></span><span>Turn the board each move <i>for two players sharing one device</i></span></label>
       <label class="fen-row">Start from a position <i>(paste a FEN, or leave empty for the normal start)</i>
         <input type="text" id="opt-fen" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" spellcheck="false" autocomplete="off">
@@ -1003,6 +1070,10 @@ table.hist .w { color: #7fd493; font-weight: 600; } table.hist .l { color: #e88f
       <button class="btn act btn-ghost" id="new-btn" title="Back to the start screen"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg><span>New</span></button>
     </div>
     <div id="analysis" class="hidden"></div>
+    <div id="chat" class="hidden">
+      <div id="chat-log" role="log" aria-live="polite" aria-label="Messages"></div>
+      <div class="chat-foot"><div id="chat-replies"></div><button id="chat-off" class="icon-btn" title="Turn chat off" aria-label="Turn chat off"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    </div>
     <div id="moves-panel">
       <div id="moves-header"><span id="opening">Moves</span> <span class="mh-buttons"><button id="copy-btn" class="icon-btn" title="Copy the moves (PGN) to paste elsewhere" aria-label="Copy the moves"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg></button><button id="mute-btn" class="icon-btn" title="Sound on or off" aria-label="Sound on or off"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg></button></span></div>
       <ol id="moves"></ol>
@@ -8051,6 +8122,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     lose() { [392, 330, 262].forEach((f, i) => tone(f, 0.26, 'triangle', 0.06, i * 0.17)); },
     draw() { tone(523, 0.25, 'triangle', 0.06); tone(523, 0.3, 'triangle', 0.05, 0.22); },
     click() { tone(700, 0.03, 'triangle', 0.03); },
+    message() { tone(620, 0.05, 'sine', 0.035); tone(880, 0.07, 'sine', 0.03, 0.05); },
   };
   window.SFX = SFX;
 })();
@@ -8459,6 +8531,718 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
 })(typeof self !== 'undefined' ? self : this);
 
 </script>
+<script>/* js/faces.js */
+/* The characters' faces, drawn as small SVGs on a 64 x 64 grid. */
+'use strict';
+(function (root) {
+  const eye = (x, y, r = 3) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#1c1a17"/><circle cx="${x + r * 0.35}" cy="${y - r * 0.35}" r="${r * 0.34}" fill="#fff"/>`;
+  const line = (d, w = 1.6, c = '#1c1a17') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const F = {
+    // a small mouse with enormous ears
+    pip: ['#c9dbe6', `
+      <circle cx="15" cy="22" r="13" fill="#9a9aa5"/><circle cx="49" cy="22" r="13" fill="#9a9aa5"/>
+      <circle cx="15" cy="22" r="8.500" fill="#f0b7bd"/><circle cx="49" cy="22" r="8.500" fill="#f0b7bd"/>
+      <path d="M32 20c12 0 18 9 18 18 0 10-9 17-18 17s-18-7-18-17c0-9 6-18 18-18z" fill="#b3b3bd"/>
+      <ellipse cx="32" cy="46" rx="9" ry="6.500" fill="#dcdce3"/>
+      ${eye(24.5, 36, 3.6)}${eye(39.5, 36, 3.6)}
+      <ellipse cx="32" cy="42.500" rx="3" ry="2.300" fill="#d9707f"/>
+      ${line('M32 45v2.500M28 48.500c1.500 1.600 6.500 1.600 8 0')}
+      ${line('M20 44l-9-2M20 47l-9 2M44 44l9-2M44 47l9 2', 1, '#5d5d68')}`],
+    // a duck with a distracted look
+    dabble: ['#a9d5cf', `
+      <path d="M32 9c14 0 20 10 20 21 0 14-8 25-20 25S12 44 12 30C12 19 18 9 32 9z" fill="#f6cf4a"/>
+      <path d="M28 11c-1-5 2-7 3-7 0 2 1 3 3 2-1 2-1 3 0 5z" fill="#f6cf4a"/>
+      <circle cx="22.500" cy="27" r="6.500" fill="#fff"/><circle cx="41.500" cy="27" r="6.500" fill="#fff"/>
+      ${eye(24, 25, 3)}${eye(43, 28.5, 3)}
+      <path d="M17 41c0-5 7-8 15-8s15 3 15 8-7 7-15 7-15-2-15-7z" fill="#ee8a2c"/>
+      ${line('M17.500 41c6 2.500 23 2.500 29 0', 1.6, '#a7560f')}
+      <circle cx="28" cy="37" r=".9" fill="#a7560f"/><circle cx="36" cy="37" r=".9" fill="#a7560f"/>`],
+    // a rabbit in a headband, already late
+    juniper: ['#f1c9b2', `
+      <path d="M20 28C12 20 13 3 19 3s9 13 9 22z" fill="#fbf5ec"/><path d="M44 28c8-8 7-25 1-25s-9 13-9 22z" fill="#fbf5ec"/>
+      <path d="M21 24c-4-6-4-15-1.500-15S24 17 24 23z" fill="#f0b2b4"/><path d="M43 24c4-6 4-15 1.500-15S40 17 40 23z" fill="#f0b2b4"/>
+      <circle cx="32" cy="40" r="18" fill="#fbf5ec"/>
+      <path d="M14.600 35c10-6.500 25-6.500 34.800 0l.5 4.500c-10.500-6-25.300-6-35.800 0z" fill="#d2453b"/>
+      ${eye(25, 42, 3.3)}${eye(39, 42, 3.3)}
+      ${line('M20.500 38.500l6.500 1.500M43.500 38.500L37 40', 1.8)}
+      <path d="M29.700 46.500h4.600L32 49z" fill="#e0737f"/>
+      ${line('M32 49v1.500M28.500 51.500c1.500 1 5.500 1 7 0')}
+      <path d="M30 52h4v3.500h-4z" fill="#fff" stroke="#b9ad9b" stroke-width=".8"/>`],
+    // an old tortoise with round spectacles
+    moss: ['#e7dbb0', `
+      <path d="M7 58c0-20 11-33 25-33s25 13 25 33z" fill="#6f7f3f"/>
+      ${line('M20 58c0-12 4-22 12-27 8 5 12 15 12 27M9 47h13M42 47h13', 1.6, '#4d5a29')}
+      <path d="M32 10c10 0 16 8 16 18 0 12-7 21-16 21s-16-9-16-21c0-10 6-18 16-18z" fill="#a9bd72"/>
+      <path d="M20 41c3 6 7 8 12 8s9-2 12-8c-6 3-18 3-24 0z" fill="#c4d392"/>
+      <circle cx="24.500" cy="28" r="6.500" fill="#fffdf2" stroke="#6b4f1c" stroke-width="1.600"/><circle cx="39.500" cy="28" r="6.500" fill="#fffdf2" stroke="#6b4f1c" stroke-width="1.600"/>
+      ${line('M31 28h2', 1.6, '#6b4f1c')}${eye(25, 29, 2.5)}${eye(39, 29, 2.5)}
+      ${line('M21 26c2-1.500 5-1.500 7 0M36 26c2-1.500 5-1.500 7 0', 1.4, '#6f7f3f')}
+      ${line('M25.500 40.500c4 2.500 9 2.500 13 0')}
+      <circle cx="30.500" cy="35.500" r=".8" fill="#4d5a29"/><circle cx="33.500" cy="35.500" r=".8" fill="#4d5a29"/>`],
+    // the friendliest dog in the parlor
+    biscuit: ['#bcd3ef', `
+      <path d="M32 11c13 0 19 9 19 21 0 13-8 22-19 22s-19-9-19-22c0-12 6-21 19-21z" fill="#d79a55"/>
+      <path d="M14 17C5 18 4 34 8 41c4 3 8-1 9-8 1-6 2-12-3-16zM50 17c9 1 10 17 6 24-4 3-8-1-9-8-1-6-2-12 3-16z" fill="#8f5a2a"/>
+      <path d="M32 11c4 7 4 16 3 23h-6c-1-7-1-16 3-23z" fill="#f7ead6"/>
+      <ellipse cx="32" cy="42" rx="11.500" ry="9" fill="#f7ead6"/>
+      ${eye(23, 30, 3.4)}${eye(41, 30, 3.4)}
+      <ellipse cx="32" cy="37" rx="4.200" ry="3" fill="#2a211b"/>
+      <path d="M28 45h8v6c0 5-8 5-8 0z" fill="#e8707c"/>${line('M32 40v4M24.500 43c2 3 5.500 3 7.500 1 2 2 5.500 2 7.500-1')}${line('M32 46v5', 1, '#b84a58')}`],
+    // a cat who is not impressed
+    marigold: ['#cdbfe0', `
+      <path d="M11 34L12 8l15 10h10L52 8l1 26c0 13-9 21-21 21s-21-8-21-21z" fill="#e88f3a"/>
+      <path d="M15.500 14l1 10 7-5zM48.500 14l-1 10-7-5z" fill="#f4b9a8"/>
+      ${line('M32 18v7M26.500 19.500l1 5M37.500 19.500l-1 5M12 36l6 1M12 41l6-1M52 36l-6 1M52 41l-6-1', 2, '#b9621a')}
+      <ellipse cx="32" cy="44.500" rx="10" ry="7" fill="#fbeedd"/>
+      <path d="M18 33c2-4 9-4 11 0-2 4-9 4-11 0zM35 33c2-4 9-4 11 0-2 4-9 4-11 0z" fill="#cfe07a"/>
+      <ellipse cx="23.500" cy="33" rx="1.500" ry="2.800" fill="#1c1a17"/><ellipse cx="40.500" cy="33" rx="1.500" ry="2.800" fill="#1c1a17"/>
+      ${line('M17 31.500c3-2.500 9-2.500 12.500 0M34.500 31.500c3.500-2.500 9.500-2.500 12.500 0', 2)}
+      <path d="M29.500 40h5L32 42.700z" fill="#d9656f"/>${line('M32 43v2M27.500 46.500c2 1 3.500.5 4.500-1.500 1 2 2.500 2 4.500.5')}
+      ${line('M19 44l-9-1M19 47l-9 2M45 44l9-1M45 47l9 2', 1, '#fff')}`],
+    // a fox detective in a deerstalker-ish cap
+    ferris: ['#b9cba9', `
+      <path d="M10 30L13 13l13 9h12l13-9 3 17c0 14-13 25-22 26-9-1-22-12-22-26z" fill="#d8622b"/>
+      <path d="M10 34c6-1 13 3 22 13 9-10 16-14 22-13-1 12-13 21.500-22 22-9-.5-21-10-22-22z" fill="#fbf1e4"/>
+      <path d="M12 24c0-11 9-18 20-18s20 7 20 18c-12-5-28-5-40 0z" fill="#8a7350"/>
+      ${line('M22 8.500c-2 3-3 7-3.500 12M42 8.500c2 3 3 7 3.500 12M32 6v14.500M14 17c11-4 25-4 36 0', 1.1, '#c9b283')}
+      <path d="M8 27c14-8 34-8 48 0-2 2-4 2-6 1-11-4-25-4-36 0-2 1-4 1-6-1z" fill="#6d5a3d"/>
+      ${eye(22.5, 34, 3)}${eye(41.5, 34, 3)}
+      ${line('M18 30.500l8 1.500M46 30.500L38 32', 1.8)}
+      <ellipse cx="32" cy="48" rx="3.600" ry="2.700" fill="#1c1a17"/>${line('M32 51v1.500M29 53c2 1.200 5 .8 7-1')}`],
+    // an owl who has seen every opening
+    odalys: ['#c8c2dd', `
+      <path d="M12 12c5 4 9 5 13 5h14c4 0 8-1 13-5 2 6 2 12 0 16 2 16-6 28-20 28S10 44 12 28c-2-4-2-10 0-16z" fill="#7a5c43"/>
+      <path d="M32 34c9 0 14 6 14 12-3 6-8 10-14 10s-11-4-14-10c0-6 5-12 14-12z" fill="#d8c3a2"/>
+      ${line('M25 45l2 2 2-2M31 45l2 2 2-2M37 45l2 2 1-1M28 50l2 2 2-2M34 50l2 2 1.500-1.500', 1.2, '#8c6b49')}
+      <circle cx="22.500" cy="27.500" r="9.500" fill="#f3e6cd"/><circle cx="41.500" cy="27.500" r="9.500" fill="#f3e6cd"/>
+      <circle cx="22.500" cy="27.500" r="6" fill="#f0ae2e"/><circle cx="41.500" cy="27.500" r="6" fill="#f0ae2e"/>
+      ${eye(22.5, 27.5, 3.6)}${eye(41.5, 27.5, 3.6)}
+      <path d="M29 32h6l-3 7z" fill="#e39a2b"/>
+      ${line('M14 17c5 5 11 6 18 9 7-3 13-4 18-9', 2.2, '#573f2c')}
+      <circle cx="41.500" cy="27.500" r="9.800" fill="none" stroke="#c9a227" stroke-width="1.500"/>${line('M50 32.500c3 6 2 12 0 16', 1, '#c9a227')}`],
+    // the dragon who keeps the fire
+    cinder: ['#5b2a2a', `
+      <path d="M17 22C11 17 8 9 10 4c5 2 12 7 14 13zM47 22c6-5 9-13 7-18-5 2-12 7-14 13z" fill="#e6cf9c"/>
+      <path d="M32 12c12 0 18 8 19 18 .5 6-3 9-4 14-1.500 7-7 12-15 12s-13.500-5-15-12c-1-5-4.500-8-4-14 1-10 7-18 19-18z" fill="#3f8f6b"/>
+      <path d="M32 8l3.500 7h-7zM32 15l3 6h-6z" fill="#e8a13a"/>
+      <path d="M9 30l6-3 1 9zM55 30l-6-3-1 9z" fill="#2f6f53"/>
+      <path d="M20 45c1-6 6-8 12-8s11 2 12 8c-1 6-6 10-12 10s-11-4-12-10z" fill="#6fb88f"/>
+      <path d="M17.500 30c3-4.500 9-4 11 .5-3 3-9 3-11-.5zM46.500 30c-3-4.500-9-4-11 .5 3 3 9 3 11-.5z" fill="#ffd34d"/>
+      <ellipse cx="23.500" cy="29.800" rx="1.200" ry="2.900" fill="#1c1a17"/><ellipse cx="40.500" cy="29.800" rx="1.200" ry="2.900" fill="#1c1a17"/>
+      ${line('M15.500 25l13 4M48.500 25l-13 4', 2.4, '#23573f')}
+      <ellipse cx="27.500" cy="42" rx="1.600" ry="1.100" fill="#23573f"/><ellipse cx="36.500" cy="42" rx="1.600" ry="1.100" fill="#23573f"/>
+      ${line('M23.500 47.500c5 3 12 3 17 0', 1.8, '#1f4a37')}<path d="M26 48.300l1.500 3 1.500-2.500zM35 48.800l1.500 2.500 1.500-3z" fill="#fff"/>`],
+  };
+  /** A face as SVG markup. The stylesheet makes it round. */
+  function face(id, cls = '') {
+    const [bg, art] = F[id];
+    return `<svg class="face ${cls}" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="${bg}"/>${art}</svg>`;
+  }
+  const API = { face, ids: Object.keys(F) };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Faces = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>/* js/characters.js */
+/* The regulars of the parlor: who they are, how they open, and what they say.
+
+   Everything they say is written here. Nothing is generated and nothing is
+   sent anywhere. Two rules for the lines:
+   - They speak only of what both players can see on the board. In a rated game
+     a remark like "are you sure?" would be help.
+   - Teasing is fine. Making a child feel stupid is not.
+
+   In a line, {name} is the player's name, {opening} the opening's name and
+   {piece} a piece ({PIECE} and {OPENING} when shouting). A line with {name} is skipped if the player has not set one.
+
+   lines: said when something happens (see js/chat.js for when).
+   says: answers to what the player taps.
+   book: openings they like as White and as Black, as moves from the start.
+   They follow one while the game matches it, most of the time. All are sound.
+   pace: how long they take over a move, 1 being usual. */
+'use strict';
+(function (root) {
+  const CAST = [
+    {
+      id: 'pip', name: 'Pip', kind: 'the mouse', rating: 400, pace: 0.8,
+      about: 'Learned the rules on Tuesday. Has not stopped talking about it.',
+      book: { w: ['e4'], b: ['e4 e5', 'd4 d5'] },
+      lines: {
+        hello: ['Hi!! I\'m Pip! I know how ALL the pieces move. Almost all.', 'Hello! Is this seat taken? It is now! Let\'s play!'],
+        again: ['You came back!! I told everyone you would.', '{name}! It\'s you! I practiced!'],
+        lostLast: ['You won last time. But I ate a big breakfast today.', 'Rematch!! I have a new plan. It is a secret plan.'],
+        wonLast: ['I won last time!! I told my whole family. There are 46 of us.', 'Remember when I beat you? I do! I drew a picture of it.'],
+        opening: ['Someone said this is called the {opening}. I just thought it looked nice.', 'The {opening}!! I didn\'t know it had a name!'],
+        youTake: ['My {piece}! I was using that!', 'Eek! Okay. That\'s okay. I have others.', 'Goodbye, little {piece}.'],
+        iTake: ['I got a {piece}! Did you see?? I got one!', 'Is this mine now? Can I keep it?'],
+        youTakeQueen: ['NOT THE QUEEN', 'She was my favorite. I had named her.'],
+        iTakeQueen: ['I TOOK THE QUEEN. I need to sit down.', 'Wait. That was the queen?! Best day EVER!'],
+        trade: ['We swapped! Like trading cards!', 'One for me, one for you. Fair!'],
+        youCheck: ['Eek! My king!', 'Check?! He was just standing there!'],
+        iCheck: ['Check!! I always wanted to say that.', 'Check! Check check check!'],
+        youCastle: ['Your king moved TWO squares! Is that allowed? Oh. It is.', 'Ooh, castling! I keep forgetting that one.'],
+        iCastle: ['I did the castle thing!', 'My king has a little house now.'],
+        youPromote: ['Your pawn grew up!!', 'A pawn can DO that?'],
+        iPromote: ['LOOK! LOOK AT MY PAWN! SHE\'S A QUEEN!'],
+        slow: ['Are you still there? I ate some cheese while I waited.', 'Take your time! I\'m only wiggling a little.'],
+        ahead: ['I have more pieces than you! I counted twice!'],
+        behind: ['I don\'t have many pieces left. More room to run around!'],
+        lowTime: ['Your clock is going fast! Mine too! Aaah!'],
+        endgame: ['It\'s so quiet with everyone gone. Hello, kings!'],
+        chat: ['My favorite piece is the knight because it\'s a horse.', 'If a pawn gets to the end it becomes a queen. If I get to the end of the hall I become a mouse at the end of the hall.', 'I\'m sitting on three books so I can see.', 'Do the bishops ever meet? One lives on the light squares and one on the dark. It\'s sad if you think about it.'],
+        takeback: ['Did time just go backwards??', 'You put it back! Sneaky!'],
+        hint: ['Who are you whispering with?'],
+        iWin: ['I WON?! I WON!! Don\'t tell anyone I cried.', 'Me?! ME! Oh, that was so fun. Again?'],
+        youWin: ['You got my king! That was a good trick. Show me again?', 'Good game! I lost, but only at the end.'],
+        draw: ['Nobody won! So nobody lost! That\'s the best one!'],
+        youResign: ['You\'re stopping? Okay! That means I won, right? RIGHT?'],
+      },
+      says: {
+        hi: ['Hi hi hi!!', 'Hello! I\'m waving but you can\'t see it. I\'m very small.'],
+        luck: ['Good luck to you too! I need it more.', 'Thank you! I brought a lucky crumb.'],
+        boast: ['Nuh uh! I am!', 'We can both try!'],
+        nice: ['REALLY? Thank you!!', 'I did that on purpose! I think!'],
+        wow: ['I closed my eyes and pointed!', 'I looked at it for a long time and then it looked back.'],
+        oops: ['It\'s okay! I do that every single game.', 'Oopsies are how you learn. I have learned SO much.'],
+        joke: ['Why did the pawn cross the board? To become a queen!!', 'What\'s a mouse\'s favorite move? The squeeeeak attack!'],
+        tip: ['Before you move, look where my pieces can go! I forget, but you shouldn\'t!', 'If a piece is all alone, somebody might eat it. That goes for cheese too.'],
+        gg: ['Good game!! Again again again?', 'That was the best game I played all day! I played nine.'],
+        nag: ['This is fun but I think it\'s your turn!'],
+      },
+    },
+    {
+      id: 'dabble', name: 'Dabble', kind: 'the duck', rating: 650, pace: 1.3,
+      about: 'A lovely player whenever they remember there is a game on.',
+      book: { w: ['f4', 'f4 d5 Nf3'], b: ['e4 e5', 'd4 f5'] },
+      lines: {
+        hello: ['Oh! Hello. Were we playing? Marvelous. I\'m Dabble.', 'Good day. I came in out of the sun and somebody handed me a chessboard.'],
+        again: ['I know you! Don\'t tell me. It\'ll come to me by the endgame.', '{name}, isn\'t it? I wrote it on my foot.'],
+        lostLast: ['Did you win last time? I remember a very nice pond. That may have been another day.'],
+        wonLast: ['I\'m told I won our last game. I wish I\'d been paying attention.'],
+        opening: ['Ah, the {opening}. Or is that a kind of soup?', 'This is the {opening}. I read about it once, floating.'],
+        youTake: ['There was a {piece} there a moment ago.', 'Oh, were you wanting that {piece}? Do take it.'],
+        iTake: ['I seem to be holding your {piece}. How did that happen?', 'Quack. Excuse me. That was excitement.'],
+        youTakeQueen: ['Has anyone seen my queen? Tall. Pointy hat.', 'Ah. I wondered why it had gone so quiet over there.'],
+        iTakeQueen: ['Is this your queen? She just walked into my wing.', 'Good heavens. I took the queen. I should write this down.'],
+        trade: ['Even swap. Like bread for bread.', 'And away they go, together.'],
+        youCheck: ['Check? On me? How thrilling.', 'My king is awake now, thank you.'],
+        iCheck: ['I believe that\'s check. Is that check? It is.', 'Check. I surprised myself.'],
+        youCastle: ['Very cozy. I sleep like that too, tucked in a corner.'],
+        iCastle: ['Castled. My king wanted to be nearer the water.'],
+        youPromote: ['A pawn went by and a queen came back. Life is long.'],
+        iPromote: ['Look at that. My little one swam the whole way across.'],
+        slow: ['No hurry. I was watching a cloud.', 'Oh good, a rest.'],
+        ahead: ['I seem to have rather a lot of pieces. Is it my birthday?'],
+        behind: ['My side is looking roomy. Good for paddling.'],
+        lowTime: ['That clock is making a noise. Is it meant to do that?'],
+        endgame: ['Where has everybody gone? Was there an announcement?'],
+        chat: ['I always start by moving the pawn near my bishop. It\'s called the Bird. They named it after a Mr. Bird, but I like to pretend.', 'Is it my turn? No? Splendid.', 'I once lost a game because I was thinking about toast.', 'Rooks are boats, you know. Look how straight they go.'],
+        takeback: ['Didn\'t we just do this part?', 'I had that same dream last night.'],
+        hint: ['Someone else is talking. Is it the cloud?'],
+        iWin: ['Checkmate? Me? Well, I never. Well, now I have.', 'I won! I shall forget this by supper, so let\'s enjoy it now.'],
+        youWin: ['Oh, that\'s mate. Beautifully done. Shall we have bread?', 'You won! I was miles away. Lovely miles, though.'],
+        draw: ['A draw. We can both go home happy and damp.'],
+        youResign: ['Leaving so soon? I had only just noticed we\'d started.'],
+      },
+      says: {
+        hi: ['Hello, hello. Have we met? Recently, I mean.', 'Quack. I mean, good afternoon.'],
+        luck: ['And to you. I left mine in the other pond.', 'Most kind. Is it raining?'],
+        boast: ['I expect you will. What are we playing again?', 'Good for you. Somebody ought to.'],
+        nice: ['Was it? I was reaching for a biscuit.', 'Thank you. I\'d do it again if I knew which one it was.'],
+        wow: ['One simply floats, and the moves come by.', 'Do what? Oh, that. No idea.'],
+        oops: ['Water off my back, I assure you.', 'Never mind. By tomorrow neither of us will remember.'],
+        joke: ['What time does a duck get up? At the quack of dawn. I\'m told it\'s funny.', 'A knight walks into a pond. No, wait. That was a horse. That was a Wednesday.'],
+        tip: ['Look at the whole board, not only the corner with the action. I\'ve lost many a rook that way.', 'Ask what the last move was for. Then ask where you left your bread.'],
+        gg: ['A very good game. Who was winning?', 'Lovely. Same time tomorrow? Or was it yesterday?'],
+        nag: ['I could chat all day. I believe one of us has a move to make.'],
+      },
+    },
+    {
+      id: 'juniper', name: 'Juniper', kind: 'the rabbit', rating: 850, pace: 0.45,
+      about: 'Moves first, thinks later, and is already asking for a rematch.',
+      book: { w: ['e4 e5 Nf3 Nc6 d4', 'e4 e5 Nf3'], b: ['e4 d5', 'd4 Nf6'] },
+      lines: {
+        hello: ['Juniper. Hi. Fast game? Fast game. Go!', 'Oh good, someone new. Try to keep up!'],
+        again: ['There you are! I\'ve run nine laps waiting.', '{name}! Finally! Sit, sit, go!'],
+        lostLast: ['You got me last time. Won\'t happen twice. Well, probably. GO.', 'I\'ve been hopping mad since last game. Literally.'],
+        wonLast: ['Last time I won with time to spare. And carrots to spare.', 'Back for more? I like you.'],
+        opening: ['{opening}. Yep. Know it. Next!', 'Ooh, {opening}. That one\'s zippy.'],
+        youTake: ['Hey! My {piece}! Fine. Lighter now. Faster.', 'Pff. Didn\'t need it.', 'Okay, that was quick. Respect.'],
+        iTake: ['Yoink.', 'Too slow! Your {piece} is mine.', 'Snatched it.'],
+        youTakeQueen: ['MY QUEEN. Okay. Okay okay okay. Still going!', 'Ow. That one hurt.'],
+        iTakeQueen: ['QUEEN! Got the QUEEN! Zoom!', 'Bye, Your Majesty!'],
+        trade: ['Swap! Good. Fewer pieces, more running.', 'Trade! Next!'],
+        youCheck: ['Whoa! Okay, hopping!', 'Check? I\'m already gone.'],
+        iCheck: ['Check! Quick, quick!', 'Check! Tick tock!'],
+        youCastle: ['Hiding already? We just started!'],
+        iCastle: ['Down the burrow!', 'Castled. Safe. Moving on!'],
+        youPromote: ['Your pawn OUTRAN me?!'],
+        iPromote: ['First across the line! QUEEN!'],
+        slow: ['Hello? Hellooo? I\'ve grown a whole carrot.', 'I\'m not impatient, YOU\'RE impatient. Okay it\'s me.', 'Tap tap tap tap tap.'],
+        ahead: ['I\'m way out in front! This is my favorite part!'],
+        behind: ['Behind? I run best from behind.'],
+        lowTime: ['Low clock! THIS is chess!'],
+        endgame: ['Open field! Now we run!'],
+        chat: ['I\'ve never used a whole minute on a move. What do people DO in there?', 'A knight needs FOUR moves to land two squares away on a diagonal. FOUR! I\'d hop it in one.', 'The tortoise beat me ONCE. ONE time. Nobody lets it go.', 'My record is a mate in four moves. Against my cousin. He was asleep.'],
+        takeback: ['Backwards?! I only do forwards!'],
+        hint: ['Phoning a friend? Phone faster!'],
+        iWin: ['DONE! Winner! Again?', 'Finish line! Good run, though. Again?'],
+        youWin: ['ARGH! Good one. Rematch. Now. Right now.', 'You caught me! Nobody catches me!'],
+        draw: ['A TIE? Photo finish! Run it again!'],
+        youResign: ['Quitting mid-race? Okay. New race!'],
+      },
+      says: {
+        hi: ['Hi! Your move! Or mine! Somebody move!', 'Hey hey hey!'],
+        luck: ['Luck is slow. Speed is fast. But thanks!', 'You too! Go!'],
+        boast: ['Ha! Catch me first!', 'Big talk! I love it!'],
+        nice: ['I know, right?!', 'Thanks! Thought about it for a whole second!'],
+        wow: ['Legs. It\'s all legs.', 'I didn\'t stop to check!'],
+        oops: ['Shake it off! Keep hopping!', 'Already forgot it. Next move!'],
+        joke: ['How do you catch a unique rabbit? Unique up on it! How do you catch a tame one? The tame way!', 'What\'s a rabbit\'s favorite dance? HIP-HOP!'],
+        tip: ['Get your knights and bishops out early. Racers don\'t win from the locker room!', 'Do as I say, not as I do: sit on your hands before you move.'],
+        gg: ['Good game! Best of three? Five? Eleven?', 'GG! I\'m already set up for the next one.'],
+        nag: ['Less typing, more hopping! Your move!'],
+      },
+    },
+    {
+      id: 'moss', name: 'Moss', kind: 'the tortoise', rating: 1050, pace: 2,
+      about: 'Has played on this same board for a hundred years. In no rush.',
+      book: { w: ['d4 d5 Bf4', 'd4 Nf6 Bf4'], b: ['e4 c6 d4 d5', 'd4 d5 c4 c6'] },
+      lines: {
+        hello: ['Good evening. I am Moss. Do sit down. There is no hurry.', 'Welcome to the parlor, young one. The fire is warm and the board is set.'],
+        again: ['Ah, you have returned. I kept your chair.', 'Good to see you, {name}. I was only just finishing thinking about our last game.'],
+        lostLast: ['You played well last time. I have thought about it slowly, and I believe I see my mistake.'],
+        wonLast: ['Last time was mine. But there is always another game. That is the nice thing about chess.'],
+        opening: ['The {opening}. I remember when it was new.', 'Ah, the {opening}. An old friend.'],
+        youTake: ['Well taken. I shall miss that {piece}.', 'So it goes. Pieces come and go.'],
+        iTake: ['I will take that {piece}, if you do not mind.', 'Slowly, slowly, and here we are.'],
+        youTakeQueen: ['My queen. Hm. We had some good years.', 'A great loss. I shall carry on with what I have.'],
+        iTakeQueen: ['Your queen. I am as surprised as you are.', 'Even a tortoise arrives in the end.'],
+        trade: ['A fair exchange.', 'The board grows quieter. I like it so.'],
+        youCheck: ['Check. Thank you for the warning.', 'My king will step aside. In a moment.'],
+        iCheck: ['Check. Do take your time.', 'I believe that is check.'],
+        youCastle: ['Very wise. A king needs a good shell.'],
+        iCastle: ['There. My king is in his shell.'],
+        youPromote: ['A long walk, well rewarded.'],
+        iPromote: ['One step, and one step, and one step. And now, a queen.'],
+        slow: ['Good. Think. I will still be here.', 'I once took a whole winter over a move. It was a good move.'],
+        ahead: ['I seem to be ahead. This happened to me once before, with a rabbit.'],
+        behind: ['I am behind. I have been behind before. We shall see.'],
+        lowTime: ['The clock hurries. You need not.'],
+        endgame: ['Now the kings come out to walk. This is the part I love.'],
+        chat: ['Kings are slow too, you know. And everyone waits for them.', 'I always build the same little wall with my pawns. It is not exciting. I am not exciting.', 'The rabbit still says it was a fluke. I let her.', 'When I was small, these chairs were trees.'],
+        takeback: ['Going back over your steps is no shame.'],
+        hint: ['It is good to ask for help. It took me ninety years to learn that.'],
+        iWin: ['Checkmate. You made me think very hard. Thank you.', 'I arrived. Shall we walk it again?'],
+        youWin: ['Well played indeed. I will be thinking about that for a month or two.', 'You have beaten me fairly. I am glad I was here to see it.'],
+        draw: ['A draw. We came to the same place together.'],
+        youResign: ['As you wish. But next time, stay a while. Things turn.'],
+      },
+      says: {
+        hi: ['Hello, dear.', 'Good day to you. And a good day it is.'],
+        luck: ['And to you. Though I have found that patience works better.', 'Thank you kindly.'],
+        boast: ['You may well. Let us find out together.', 'I have heard that before. From a rabbit.'],
+        nice: ['You are kind. It took me a while.', 'Thank you. I had it ready since Thursday.'],
+        wow: ['One looks, and then one looks again.', 'Mostly by sitting very still.'],
+        oops: ['Never mind. A small stone in the road.', 'I have made that mistake a thousand times. I counted.'],
+        joke: ['Why did the tortoise cross the road? Ask me again tomorrow, he is not there yet.', 'I would tell you the one about the snail, but it takes a while.'],
+        tip: ['When you see a good move, wait. Look for a better one.', 'If you do not know what to do, find your laziest piece and give it a job.'],
+        gg: ['A good game. The best ones leave you with something to think about.', 'Thank you for your company.'],
+        nag: ['It is a pleasure to talk. But I believe the move is yours. In your own time.'],
+      },
+    },
+    {
+      id: 'biscuit', name: 'Biscuit', kind: 'the dog', rating: 1250, pace: 1,
+      about: 'Wants to win. Also wants you to win. It is very confusing.',
+      book: { w: ['e4 e5 Nf3 Nc6 Nc3', 'e4 e5 Nf3 Nc6 Bc4'], b: ['e4 e5 Nf3 Nc6 Nc3 Nf6', 'd4 d5'] },
+      lines: {
+        hello: ['Hi! Hi! You\'re here! I\'m Biscuit and you are my best friend.', 'A new person! This is the best thing that has happened since lunch!'],
+        again: ['YOU\'RE BACK! You were gone forever! Or an hour!', '{name}! {name} is here! Everyone, it\'s {name}!'],
+        lostLast: ['You beat me last time and I was so proud of you!'],
+        wonLast: ['I won last time and you still came back. That\'s what best friends do.'],
+        opening: ['The {opening}! Good opening! Who\'s a good opening?', 'Ooh, the {opening}! I like how everybody comes out to say hi.'],
+        youTake: ['You fetched my {piece}! Good fetch!', 'My {piece}! That\'s okay! You looked so happy!'],
+        iTake: ['I fetched your {piece}! Do you want it back? I can\'t give it back.', 'Got the {piece}! Tail is wagging!'],
+        youTakeQueen: ['My queen! Oh wow. Oh no. Great move, though!', 'Not my queen! I was going to share her!'],
+        iTakeQueen: ['I got your queen! I\'m so happy! I\'m so sorry! I\'m so happy!'],
+        trade: ['We traded! That\'s like shaking paws!', 'One each! Good boy, me. Good job, you.'],
+        youCheck: ['Check! Good one! Where do I go? Where do I go?', 'You found my king! He was hiding!'],
+        iCheck: ['Check! Woof!', 'Check! I dug that one up myself!'],
+        youCastle: ['You castled! Safe and snug! Good!'],
+        iCastle: ['Castled! My king is in his kennel!'],
+        youPromote: ['Your pawn made it! I was cheering for it! I shouldn\'t have been!'],
+        iPromote: ['My pawn is a QUEEN! She worked so hard!'],
+        slow: ['Good thinking! I can hear you thinking!', 'I\'m sitting. I\'m staying. I\'m being so good.'],
+        ahead: ['I have more pieces! But you\'re still doing great!'],
+        behind: ['You have more pieces! You\'re so good at this!'],
+        lowTime: ['The clock is running! I love running!'],
+        endgame: ['Small board now! Just us and our best friends!'],
+        chat: ['Do you want to know my favorite square? It\'s e4. It\'s near everybody.', 'The cat says she doesn\'t like me. We share a blanket.', 'Knights are horses! I met a horse once. It was the biggest dog.', 'I buried a rook in the garden. If you see it, act natural.'],
+        takeback: ['Let\'s do it again! I love again!'],
+        hint: ['Someone is helping you! That\'s so nice of them!'],
+        iWin: ['I won! Good game! You were so good! Can we play again? Can we?', 'Checkmate! Belly rubs for everyone!'],
+        youWin: ['YOU WON! YOU DID IT! I\'m telling the whole neighborhood!', 'You beat me! I\'m so proud I could bark!'],
+        draw: ['We both didn\'t lose! Group hug!'],
+        youResign: ['Aww. It\'s okay! You were brave! Next time let\'s find out what happens!'],
+      },
+      says: {
+        hi: ['HI!!! Hi. Sorry. Hi!!!', 'Hello best friend!'],
+        luck: ['Good luck to YOU! I want you to have the luck!', 'Thank you! I\'ll share mine!'],
+        boast: ['I hope so! And I hope I do too!', 'You can do it! Wait. Whose side am I on?'],
+        nice: ['You think so?! I\'m wagging so hard I knocked over a pawn!', 'Thank you! YOU\'RE nice!'],
+        wow: ['I followed my nose!', 'I believed in myself! Also I sniffed it.'],
+        oops: ['Everybody does that! I ate a sock today!', 'It\'s okay! I still like you the most!'],
+        joke: ['Why do dogs like chess? Because of all the CHECKmarks from the vet! I wrote that myself.', 'What do you call a dog who does magic? A labracadabrador!'],
+        tip: ['Keep your pieces near their friends! Nobody should be alone!', 'When I check you, look at all three ways out: run, block, or take!'],
+        gg: ['BEST game! They\'re all the best game!', 'Good game! Good game! Same teams again?'],
+        nag: ['I love talking to you! It might be your turn! I\'d wait forever, though!'],
+      },
+    },
+    {
+      id: 'marigold', name: 'Marigold', kind: 'the cat', rating: 1450, pace: 1.2,
+      about: 'Was not waiting for you. Happened to be sitting at the board.',
+      book: { w: ['c4', 'c4 e5 Nc3'], b: ['e4 c5', 'd4 Nf6 c4 e6'] },
+      lines: {
+        hello: ['You may sit. I suppose we could play.', 'I\'m Marigold. This is my chair. That one is yours. For now.'],
+        again: ['Oh. You again. I hadn\'t noticed you were gone.', '{name}. I saved you a seat. By accident.'],
+        lostLast: ['You won last time. I was barely awake.', 'About last time. I let you. Obviously.'],
+        wonLast: ['Come to lose again? How loyal.', 'Last time was a pleasure. Mine.'],
+        opening: ['The {opening}. Acceptable.', 'The {opening}, is it. I\'ve seen it done worse.'],
+        youTake: ['I was finished with that {piece} anyway.', 'Hmph.', 'I hope it was worth it. I liked that {piece}.'],
+        iTake: ['I\'ll be keeping this {piece}. Under the sofa.', 'You left it out. Things left out are mine.'],
+        youTakeQueen: ['I meant to do that.', 'Put her back. No? Fine. I never cared.'],
+        iTakeQueen: ['Purr.', 'A queen should be with me. We understand each other.'],
+        trade: ['One of yours, one of mine. I knocked them both off the table.', 'Even. How dull.'],
+        youCheck: ['Don\'t touch my king. He\'s napping.', 'Rude.'],
+        iCheck: ['Check. Do something about it.', 'Check. I\'ve been watching that square for some time.'],
+        youCastle: ['Hiding behind the furniture. A classic.'],
+        iCastle: ['My king has moved to the good corner. The one with the sun.'],
+        youPromote: ['A pawn with ambitions. I respect it. Slightly.'],
+        iPromote: ['Another queen. We may now ignore you together.'],
+        slow: ['I\'ll be asleep. Wake me if you find something.', 'Take your time. I\'ve washed one paw. I have three more.'],
+        ahead: ['I appear to have most of the pieces. As it should be.'],
+        behind: ['I\'m not losing. I\'m stretching.'],
+        lowTime: ['Your clock is nearly out. I could knock it over, if that helps.'],
+        endgame: ['Finally, some space.'],
+        chat: ['The dog thinks we\'re friends. Don\'t tell him he\'s right.', 'I have never lost a game. I have occasionally walked away early.', 'I like my pawns on the side of the board. It\'s called a flank opening. Cats invented it.', 'If I push a piece off the edge it\'s still my move. House rules.'],
+        takeback: ['I saw that.', 'How convenient for you.'],
+        hint: ['Asking someone else? I\'m right here. I wouldn\'t have helped, but still.'],
+        iWin: ['Checkmate. You may tell people you met me.', 'Of course I won. You played well. Don\'t repeat that.'],
+        youWin: ['Fine. That was good. I\'m going to go and look out of a window.', 'You won. I\'ll allow it. Once.'],
+        draw: ['A draw. We shall never speak of it.'],
+        youResign: ['Sensible. Now I can have the board to lie on.'],
+      },
+      says: {
+        hi: ['Yes, yes. Hello.', 'You\'re blocking my light. Hello.'],
+        luck: ['I don\'t use luck. I use claws.', 'Keep it. You\'ll want it.'],
+        boast: ['How sweet.', 'That\'s what the mouse said.'],
+        nice: ['I know.', 'Go on.'],
+        wow: ['I stared at it until it was embarrassed.', 'Natural grace.'],
+        oops: ['I saw nothing. I was asleep.', 'It happens. To others.'],
+        joke: ['What do cats eat for breakfast? Mice crispies. The mouse did not laugh.', 'I don\'t do jokes. I do long silences.'],
+        tip: ['Sit still and watch where they\'re weak. Then pounce. One pounce. Not six.', 'Don\'t bring your queen out too early. Everyone will chase her, and it\'s undignified.'],
+        gg: ['It was tolerable. Come again.', 'Yes. Good game. I said it. Moving on.'],
+        nag: ['You\'re stalling. I invented stalling. Move.'],
+      },
+    },
+    {
+      id: 'ferris', name: 'Ferris', kind: 'the fox', rating: 1750, pace: 1.3,
+      about: 'A detective. Suspects the butler. Also suspects your bishop.',
+      book: { w: ['e4 e5 f4 exf4 Nf3', 'e4 c5 Nf3'], b: ['e4 c5', 'd4 Nf6 c4 g6'] },
+      lines: {
+        hello: ['Ferris, private detective. I\'ve been expecting you. You walked in through the door. A clue.', 'Sit down. Tell me where you were on the night of move one.'],
+        again: ['So. The suspect returns to the scene of the crime.', '{name}. Your file is getting thicker.'],
+        lostLast: ['Last time you slipped through my paws. I\'ve pinned the whole game to my wall, with string.'],
+        wonLast: ['Our last case is closed. I got my king. Shall we open another?'],
+        opening: ['The {opening}. So that\'s your alias.', 'Interesting. The {opening}. I\'ll make a note of it.'],
+        youTake: ['My {piece}! Gone! And you were the only one in the room.', 'A {piece} vanishes. The plot thickens.'],
+        iTake: ['I\'m taking this {piece} in for questioning.', 'Your {piece}. Evidence.'],
+        youTakeQueen: ['My queen, stolen in broad daylight. You\'re good. You\'re very good.', 'The queen is missing. I know exactly who did it.'],
+        iTakeQueen: ['Your queen is under arrest.', 'I knew she was the mastermind.'],
+        trade: ['Two witnesses, gone at once. Coincidence? I think not.', 'An exchange. Leave the briefcase by the fountain.'],
+        youCheck: ['You\'ve found my hideout.', 'Check. I had an escape route ready. I always do.'],
+        iCheck: ['Check. Nobody leave the room.', 'Check. The net tightens.'],
+        youCastle: ['Your king has gone into hiding. The guilty always do.'],
+        iCastle: ['My king is in a safe house now. I can\'t say where. It\'s the corner.'],
+        youPromote: ['A pawn in disguise. I should have seen it.'],
+        iPromote: ['The pawn was the queen all along. A classic twist.'],
+        slow: ['The suspect hesitates.', 'Take all the time you need. I\'ll be behind this newspaper.'],
+        ahead: ['The evidence is piling up on my side.'],
+        behind: ['The trail has gone cold. It always warms up in the last chapter.'],
+        lowTime: ['Tick, tick. Every good mystery ends against the clock.'],
+        endgame: ['We\'ve narrowed it down to a few suspects.'],
+        chat: ['I like to give up a pawn early. People relax when they think they\'re winning.', 'Everyone watches the queen. I watch the quiet ones. The bishops.', 'The duck was found holding my notebook. Said it was toast.', 'In my line of work you ask one question: what does that move want?'],
+        takeback: ['Tampering with the evidence, I see.'],
+        hint: ['An anonymous tip. I\'d love to know your source.'],
+        iWin: ['Case closed. Checkmate, on the last square, with the rook. Or whichever it was.', 'And that is how it was done. Any questions?'],
+        youWin: ['You\'ve outfoxed a fox. I\'ll put it in my memoirs, and change the ending.', 'I missed a clue. I\'ll find it. I always find it.'],
+        draw: ['Case unsolved. I hate those. Same time tomorrow?'],
+        youResign: ['A confession! They usually hold out longer.'],
+      },
+      says: {
+        hi: ['Hello. That\'s what they all say.', 'Good evening. Or is it? It is.'],
+        luck: ['There is no luck. Only clues.', 'And to you. You\'ll need an alibi as well.'],
+        boast: ['Noted. In ink.', 'Bold. The guilty are often bold.'],
+        nice: ['Elementary.', 'You noticed. Most don\'t.'],
+        wow: ['I followed the pawn prints.', 'You see, but you do not observe. Joking. You were busy.'],
+        oops: ['Everybody slips. That\'s how I stay in business.', 'I\'ll leave that out of the report.'],
+        joke: ['Why did the detective love chess? He always got to the bottom of the board.', 'I once chased a rook for hours. Turned out it was going straight.'],
+        tip: ['Look at every check and every capture first, yours and mine. That\'s where the crimes happen.', 'When something looks free, ask why it was left lying there.'],
+        gg: ['A fine case. I\'ll see you at the next one.', 'Good game. You were never really a suspect. Fine, you were.'],
+        nag: ['You\'re trying to distract me. It\'s working. Your move.'],
+      },
+    },
+    {
+      id: 'odalys', name: 'Odalys', kind: 'the owl', rating: 2300, pace: 1.4,
+      about: 'A master who has taught half the parlor, and remembers every game.',
+      book: { w: ['e4 e5 Nf3 Nc6 Bb5', 'e4 c5 Nf3', 'd4 d5 c4', 'd4 Nf6 c4'], b: ['e4 e5 Nf3 Nc6', 'd4 d5 c4 e6'] },
+      lines: {
+        hello: ['Good evening. I am Odalys. I play seriously, and I hope you will too.', 'Welcome. Straighten your pieces, if you please. They have had a long day.'],
+        again: ['Welcome back. Let us see what you have learned.', 'Good evening, {name}. I looked over our last game twice.'],
+        lostLast: ['You beat me last time. I have told several people, and not one of them believed it.'],
+        wonLast: ['Last time was a good lesson. Let us have another.'],
+        opening: ['The {opening}. Now, do you know why it is played, or only that it is?', 'The {opening}. A fine tradition.'],
+        youTake: ['The {piece}. Very well. Now the game becomes interesting.', 'So you take. Let us see what follows.'],
+        iTake: ['I will take the {piece}, thank you.', 'The {piece}. One must count, always.'],
+        youTakeQueen: ['My queen. That was well earned, and I will not pretend otherwise.'],
+        iTakeQueen: ['Your queen. Do not despair. Games have been saved from worse.', 'That is a heavy loss. Sit up. Keep playing.'],
+        trade: ['An even exchange. Ask yourself who it helped.', 'Simplifying. Good.'],
+        youCheck: ['A check. Was it a good one, or only a loud one? We shall see.', 'Yes, I see it.'],
+        iCheck: ['Check.', 'Check. Consider every answer, not only the first.'],
+        youCastle: ['Good. A tidy king is a happy king.'],
+        iCastle: ['Castled. Now the real game may begin.'],
+        youPromote: ['Well escorted. Pawns are the soul of chess. A Frenchman said that, and he was right.'],
+        iPromote: ['A new queen. Never underestimate a pawn with a clear road.'],
+        slow: ['Good. Do not let anyone rush you, least of all yourself.', 'I am delighted to see thinking.'],
+        ahead: ['I am ahead in material. That is not the same as winning. Prove it to me.'],
+        behind: ['You are ahead in material. Now comes the hard part: winning a won game.'],
+        lowTime: ['The clock is part of the game. Choose something sensible, and trust it.'],
+        endgame: ['The endgame. Here a king is a strong piece. Use him.'],
+        chat: ['I was a knight\'s move from the championship once. An L-shaped regret.', 'The rabbit plays every move in a second. I have asked her to play them in two.', 'Beginners look at their own plans. Masters look at both.', 'After every game, look at it again. That is the whole secret. Nobody ever believes me.'],
+        takeback: ['Take it back, by all means. But first, tell yourself why.'],
+        hint: ['A hint is useful only if you understand it. Do you see the reason?'],
+        iWin: ['Checkmate. Go over it afterwards. There is always one move that mattered.', 'Well fought. Now find the moment it turned. That is how I got my feathers.'],
+        youWin: ['Excellent. Truly. I have nothing to correct, and I am trying.', 'You have beaten me. I could not be more pleased, or more annoyed.'],
+        draw: ['A draw. An honest result between honest players.'],
+        youResign: ['As you wish. But half my wins came from games I nearly gave up.'],
+      },
+      says: {
+        hi: ['Good evening.', 'Hello. Elbows off the board, please.'],
+        luck: ['Thank you. I would rather have a good bishop.', 'And good judgment to you.'],
+        boast: ['I hope you do. It would be a fine evening for it.', 'Confidence. Good. Now some calculation.'],
+        nice: ['Thank you. It was on page 212.', 'I am glad you saw it. Seeing it is half of playing it.'],
+        wow: ['Sixty years of practice, and good lighting.', 'I looked at what your last move left behind.'],
+        oops: ['A mistake is only wasted if you do not look at it twice.', 'We have all done it. I did it in a final.'],
+        joke: ['Whooo is winning? I am told that is the only one I need.', 'I asked the tortoise to blitz. We are still on move one.'],
+        tip: ['In the opening: center, knights and bishops, castle. In that order, when you can.', 'Before each move, ask what your opponent wants to do next. It takes five seconds and saves queens.', 'Rooks belong on open files. Give them a window.'],
+        gg: ['A good game. Thank you.', 'Well played. Look it over before bed.'],
+        nag: ['Conversation is lovely. So is concentration. I believe it is your move.'],
+      },
+    },
+    {
+      id: 'cinder', name: 'Cinder', kind: 'the dragon', rating: 3200, pace: 1,
+      about: 'Keeps the parlor fire lit. Has not lost since the invention of the queen.',
+      book: { w: ['e4', 'd4 Nf6 c4'], b: ['e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6', 'd4 Nf6'] },
+      lines: {
+        hello: ['WHO DISTURBS MY FIREPLACE? Oh, a challenger. Lovely. Mind the hot tiles.', 'I am Cinder. I have toasted kings. And marshmallows. Mostly marshmallows.'],
+        again: ['YOU RETURN. I admire that. Few do. Warm your hands first.', '{name}. The brave one. Sit. The fire knows you.'],
+        lostLast: ['YOU BEAT ME. I have told no one. I am still smoking.'],
+        wonLast: ['Back again? Wonderful. I kept your ashes. That was a joke. They are only ashes.'],
+        opening: ['THE {OPENING}. I was there when they named it. I wanted something with more fire.', 'Ah, the {opening}. It burns nicely.'],
+        youTake: ['YOU TOOK MY {PIECE}. The nerve. I like the nerve.', 'Hrrm. That {piece} was four hundred years old.'],
+        iTake: ['Your {piece}. For my hoard.', 'Mine. It goes on the pile, between a crown and somebody\'s umbrella.'],
+        youTakeQueen: ['MY QUEEN?! I must breathe. Not on you. Near you.'],
+        iTakeQueen: ['A queen for the hoard. She will like it there. There are other queens.', 'I shall polish her on Sundays.'],
+        trade: ['A trade. Even dragons barter.', 'Gone, both of them, in a puff of smoke.'],
+        youCheck: ['You dare CHECK a DRAGON? Good. Do it again some time.', 'Bold. My scales tingled.'],
+        iCheck: ['CHECK. Feel the draft? That was me.', 'Check. It is getting warm in here.'],
+        youCastle: ['A castle! I love a castle. I usually land on top of them.'],
+        iCastle: ['My king retires to the cave.'],
+        youPromote: ['From pawn to queen. I, too, was once a very small lizard.'],
+        iPromote: ['ANOTHER QUEEN. The hoard grows.'],
+        slow: ['Think, small one. I have centuries.', 'I will put another log on.'],
+        ahead: ['The hoard is considerable. Yours could fit in a teacup. I like teacups.'],
+        behind: ['Fewer pieces than you. This has not happened since the year 1475.'],
+        lowTime: ['Your hourglass runs dry. I once ate an hourglass. Do not.'],
+        endgame: ['The hall empties. Only the great ones remain. And us.'],
+        chat: ['There is a Sicilian Dragon. It is a chess opening. It is NOT my cousin.', 'Knights used to come here with lances. Now they come in pairs and move in an L.', 'Everyone asks if I cheat. I am simply very old.', 'If you can hold out for thirty moves, I will let you poke the fire.'],
+        takeback: ['You turn back time? Even I cannot do that. Teach me.'],
+        hint: ['Whom are you consulting? There is no one else here but me.'],
+        iWin: ['CHECKMATE. You are only lightly singed. That is an achievement.', 'And so it ends, as it always does. Marshmallow?'],
+        youWin: ['IMPOSSIBLE. The fire went out. Do you know what you have DONE? You have beaten a DRAGON.'],
+        draw: ['A draw. With ME. Carve it into the mantelpiece.'],
+        youResign: ['Wise. Many a knight wishes they had thought of it.'],
+      },
+      says: {
+        hi: ['GREETINGS. Too loud? Greetings.', 'Hello, small brave one.'],
+        luck: ['Luck! I haven\'t needed it since I was an egg.', 'I accept your luck and add it to the hoard.'],
+        boast: ['HA! Oh, I do enjoy this one.', 'Say it louder. The rafters did not hear.'],
+        nice: ['I KNOW. But thank you. No one ever says it. They are usually running.', 'You flatter a dragon. Wise.'],
+        wow: ['A thousand years of practice and no hobbies.', 'I looked into the fire. It showed me the board.'],
+        oops: ['I once sneezed on a tournament. We all have our days.', 'It is only a game. The last one who made that move is doing very well.'],
+        joke: ['Why do dragons sleep all day? So they can fight knights. HA. Knights. NIGHTS.', 'What is a dragon\'s favorite opening? Any one that is well done.'],
+        tip: ['Guard your king before you hunt mine. I have eaten so many who forgot.', 'You will not beat me by being careful. Be careful AND brave.'],
+        gg: ['A worthy game. The door is always open. It has to be, I melted it.', 'GOOD GAME. Come back. It is lonely being unbeatable.'],
+        nag: ['You talk to a dragon while your move waits. Magnificent. MOVE.'],
+      },
+    },
+  ];
+
+  const byId = (id) => CAST.find((c) => c.id === id) || null;
+
+  /** What the player can tap to say, by moment. Each has a few wordings. */
+  const REPLIES = {
+    hi: ['Hi!', 'Hello!', 'Hey there!'],
+    luck: ['Good luck!', 'Have fun!'],
+    boast: ['I\'m going to win!', 'Get ready!', 'You\'re going down!'],
+    nice: ['Nice move!', 'Good one!', 'Ooh, clever.'],
+    wow: ['Wow, how?', 'How do you do it?'],
+    oops: ['Oops!', 'Whoops.', 'I didn\'t see that.'],
+    joke: ['Tell me a joke', 'Know any jokes?'],
+    tip: ['Any advice?', 'Got a tip for me?'],
+    gg: ['Good game!', 'Well played!', 'That was fun!'],
+  };
+
+  const API = { CAST, REPLIES, byId };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Characters = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>/* js/chat.js */
+/* When a character speaks, and which line they use (the lines are in
+   js/characters.js). They comment just after their own move, on what both
+   players can see: captures, checks, castling, the count of pieces. They never
+   judge a move, so nothing they say is help. */
+'use strict';
+(function (root) {
+  const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+  const PIECE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+
+  // How often each event gets a remark. The first that applies is the one used.
+  const CHANCE = [
+    ['iPromote', 1], ['youPromote', 1], ['iTakeQueen', 1], ['youTakeQueen', 1],
+    ['trade', 0.35], ['iTake', 0.75], ['youTake', 0.75],
+    ['iCheck', 0.5], ['youCheck', 0.5], ['iCastle', 0.6], ['youCastle', 0.6],
+    ['opening', 0.8], ['ahead', 0.7], ['behind', 0.7], ['endgame', 0.8], ['lowTime', 0.8],
+  ];
+  const ONCE = new Set(['opening', 'ahead', 'behind', 'endgame', 'lowTime']);
+  const LOUD = new Set(['iPromote', 'youPromote', 'iTakeQueen', 'youTakeQueen']); // said even right after another remark
+  const QUIET_PLIES = 8;      // after this long without a word, they may start a conversation
+  const GAP_PLIES = 3;        // otherwise at least this far apart
+
+  /**
+   * What just happened, as a set of event names. Called when it is the
+   * player's turn, so it looks at the player's last move and the answer.
+   * chess: a chess.js game; human: the player's color.
+   */
+  function events(chess, human, extra = {}) {
+    const hist = chess.history({ verbose: true }), n = hist.length;
+    const bot = hist[n - 1], you = hist[n - 2], before = hist[n - 3];
+    const out = new Set(), info = {};
+    if (!bot || bot.color === human) return { out, info };
+    const tookBack = you && you.captured && bot.captured && bot.to === you.to;
+    const youTookBack = you && you.captured && before && before.captured && before.to === you.to
+      && VALUE[before.captured] >= VALUE[you.captured] - 1;
+    if (tookBack && Math.abs(VALUE[you.captured] - VALUE[bot.captured]) <= 1 && VALUE[bot.captured] >= 3) out.add('trade');
+    else {
+      if (bot.captured === 'q') out.add('iTakeQueen');
+      else if (bot.captured && VALUE[bot.captured] >= 3 && !tookBack && !chess.isAttacked(bot.to, human)) { out.add('iTake'); info.iTake = PIECE[bot.captured]; }
+      if (you && you.captured === 'q' && !(youTookBack && before.captured === 'q')) out.add('youTakeQueen');
+      else if (you && you.captured && VALUE[you.captured] >= 3 && !youTookBack && !tookBack) { out.add('youTake'); info.youTake = PIECE[you.captured]; }
+    }
+    if (bot.promotion) out.add('iPromote');
+    if (you && you.promotion) out.add('youPromote');
+    if (chess.inCheck()) out.add('iCheck');
+    if (you && /\+/.test(you.san)) out.add('youCheck');
+    if (/^O-O/.test(bot.san)) out.add('iCastle');
+    if (you && /^O-O/.test(you.san)) out.add('youCastle');
+    if (extra.opening && n >= 5) { out.add('opening'); info.opening = extra.opening.split(':')[0]; }
+    const total = { w: 0, b: 0 };
+    for (const row of chess.board()) for (const p of row) if (p) total[p.color] += VALUE[p.type];
+    const lead = total[human === 'w' ? 'b' : 'w'] - total[human];
+    if (lead >= 6) out.add('ahead');
+    if (lead <= -6) out.add('behind');
+    if (total.w + total.b <= 26 && n > 30) out.add('endgame');
+    if (extra.lowTime) out.add('lowTime');
+    return { out, info };
+  }
+
+  class Talk {
+    /** state: what a saved game remembered (see save()). */
+    constructor(character, { name = null, rng = Math.random, state = null } = {}) {
+      this.who = character;
+      this.name = name;
+      this.rng = rng;
+      this.used = new Set(state ? state.used : []);
+      this.once = new Set(state ? state.once : []);
+      this.last = state ? state.last : 0;   // the ply of their last remark
+    }
+    save() { return { used: [...this.used], once: [...this.once], last: this.last }; }
+
+    /** A line not yet used this game, filled in, or null if none fits. */
+    line(bank, key, info = {}, ok = () => true) {
+      const all = (this.who[bank][key] || []).map((t, i) => [t, `${bank}.${key}.${i}`])
+        .filter(([t]) => ok(t) && (!t.includes('{name}') || this.name));
+      if (!all.length) return null;
+      let fresh = all.filter(([, id]) => !this.used.has(id));
+      if (!fresh.length) { for (const [, id] of all) this.used.delete(id); fresh = all; }
+      const [t, id] = fresh[Math.floor(this.rng() * fresh.length)];
+      this.used.add(id);
+      return t.replace(/\{name\}/g, this.name).replace(/\{(piece|opening)\}/g, (_, k) => info[k] || '')
+        .replace(/\{(PIECE|OPENING)\}/g, (_, k) => (info[k.toLowerCase()] || '').toUpperCase());
+    }
+
+    /** The first words. last: how the previous game with this player went ('w' if the player won). */
+    hello(met) {
+      if (!met) return this.line('lines', 'hello');
+      const key = met.last === 'w' ? 'lostLast' : met.last === 'l' ? 'wonLast' : 'again';
+      return this.line('lines', this.rng() < 0.6 ? key : 'again');
+    }
+
+    /** A remark for the player's turn, or null to say nothing. */
+    remark(chess, human, extra) {
+      const ply = chess.history().length, since = ply - this.last;
+      const { out, info } = events(chess, human, extra);
+      for (const [key, chance] of CHANCE) {
+        if (!out.has(key) || (ONCE.has(key) && this.once.has(key))) continue;
+        if (since < GAP_PLIES && !LOUD.has(key)) continue;
+        if (ONCE.has(key)) this.once.add(key);
+        if (this.rng() >= chance) continue;
+        const text = this.line('lines', key, { piece: info[key], opening: info.opening });
+        if (text) { this.last = ply; return text; }
+      }
+      if (since >= QUIET_PLIES && this.rng() < 0.4) {
+        this.last = ply;
+        return this.line('lines', 'chat');
+      }
+      return null;
+    }
+
+    /** What they say when the game ends. result: { winner, reason }. */
+    farewell(result, human) {
+      if (!result.winner) return this.line('lines', 'draw');
+      if (result.winner !== human && result.reason === 'resign') return this.line('lines', 'youResign');
+      const key = result.winner === human ? 'youWin' : 'iWin';
+      const mate = result.reason === 'checkmate';
+      return this.line('lines', key, {}, (t) => mate || !/mate|my king/i.test(t)) || this.line('says', 'gg');
+    }
+    answer(key) { return this.line('says', key); }
+    say(key) { return this.line('lines', key); }
+  }
+
+  /** Which three replies to offer: by the stage of the game, moving on past ones just used. */
+  function replyKeys(stage, usedKeys = []) {
+    const pool = stage === 'start' ? ['hi', 'luck', 'boast', 'joke'] : stage === 'end' ? ['gg', 'wow', 'joke', 'tip'] : ['nice', 'joke', 'oops', 'wow', 'tip'];
+    const fresh = pool.filter((k) => !usedKeys.includes(k));
+    const old = pool.filter((k) => usedKeys.includes(k)).sort((a, b) => usedKeys.lastIndexOf(a) - usedKeys.lastIndexOf(b));
+    return [...fresh, ...old].slice(0, 3);
+  }
+
+  const API = { events, Talk, replyKeys };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.Chat = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
 <script>/* js/ui.js */
 /* Parlor Chess: the board, the screens, and the flow of a game. */
 'use strict';
@@ -8507,11 +9291,12 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
   // Settings saved for the whole device: sound on or off, and the starting
   // settings for a new player. Each player keeps their own copy of the rest.
   const DEFAULT_PREFS = {
-    mode: 'computer', opp: CE.DEFAULT_RATING, kind: 'rated', color: 'w', theme: 'walnut', muted: false,
+    mode: 'computer', char: 'biscuit', chat: true, opp: CE.DEFAULT_RATING, kind: 'rated', color: 'w', theme: 'walnut', muted: false,
     clock: 'none', evalBar: false, dots: true, autoFlip: false, fen: '',
   };
   const devicePrefs = Object.assign({}, DEFAULT_PREFS, load(PREFS_KEY) || {});
   if (devicePrefs.level && !(load(PREFS_KEY) || {}).opp) devicePrefs.opp = CE.ratingOfLevel(devicePrefs.level);
+  if (!load(PREFS_KEY) || 'char' in load(PREFS_KEY)) { /* new here, or already choosing characters */ } else devicePrefs.char = null;
   SFX.setMuted(!!devicePrefs.muted);
 
   /* ================= PLAYERS ================= */
@@ -8552,6 +9337,8 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
   function playerPrefs(p) {
     const o = Object.assign({}, DEFAULT_PREFS, p.prefs);
     if (!(p.prefs && p.prefs.opp) && o.level) o.opp = CE.ratingOfLevel(o.level); // settings from when there were ten levels
+    if (p.prefs && (p.prefs.opp || p.prefs.level) && !('char' in p.prefs)) o.char = null; // settings from before there were characters
+    if (o.char && !Characters.byId(o.char)) o.char = null;
     delete o.level;
     o.opp = CE.clampRating(o.opp);
     o.muted = !!devicePrefs.muted;
@@ -8601,6 +9388,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
   function recordRating() {
     if (!game || !game.result || game.ratingDone) return;
     game.ratingDone = true;
+    if (foe()) remember(playerById(game.playerId), game.char, !game.result.winner ? 'd' : game.result.winner === game.human ? 'w' : 'l', !unratedReason() && humanMoves() > 0);
     const reason = unratedReason();
     const myMoves = game.chess.history({ verbose: true }).filter((m) => m.color === game.human).length;
     if (reason) { game.ratingNote = { unrated: reason }; return; }
@@ -8610,11 +9398,22 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const player = playerById(game.playerId);
     if (!player) { game.ratingNote = { unrated: 'that player was removed' }; return; }
     const before = player.rating.r;
-    rate(player, game.opp, score, game.human, r.reason);
+    rate(player, game.opp, score, game.human, r.reason, game.char);
     game.ratingNote = { before: Math.round(before), after: Math.round(player.rating.r), provisional: Rating.isProvisional(player.rating), name: player.name };
   }
-  function rate(player, opp, score, color, reason) {
-    player.rating = Rating.update(player.rating, opp, score, { levelName: CE.opponentFor(opp).name, color, reason });
+  /** A character remembers how games with each player went. Only rated ones are counted. */
+  function remember(player, char, outcome, rated) {
+    if (!player) return;
+    player.met = player.met || {};
+    const m = player.met[char] || (player.met[char] = { w: 0, l: 0, d: 0 });
+    m.last = outcome;
+    if (rated && outcome === 'w' && !m.w && game) game.newStar = true;
+    if (rated) m[outcome]++;
+    saveRoster();
+  }
+  function rate(player, opp, score, color, reason, char) {
+    const who = Characters.byId(char);
+    player.rating = Rating.update(player.rating, opp, score, { levelName: who ? who.name : CE.opponentFor(opp).name, color, reason });
     saveRoster();
   }
   /** A saved game, read into today's form (older saves had levels and could turn unrated midway). */
@@ -8826,6 +9625,16 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     return fens;
   }
 
+  /** Characters have openings they like. While the game follows one, they usually play it. */
+  function bookMove() {
+    if (!foe() || game.startFen !== START_FEN || Math.random() < 0.12) return null;
+    const played = game.chess.history();
+    const next = foe().book[other(game.human)].map((l) => l.split(' ')).filter((l) => l.length > played.length && played.every((m, i) => m === l[i])).map((l) => l[played.length]);
+    const san = next[Math.floor(Math.random() * next.length)];
+    const m = san && game.chess.moves({ verbose: true }).find((x) => x.san === san);
+    return m ? { from: m.from, to: m.to } : null;
+  }
+
   /** A move from Maia, or null if this rating is above its range (or it is unavailable). */
   async function maiaMove(opp) {
     const mix = CE.maiaMix(opp);
@@ -8865,13 +9674,32 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     $('color-field').classList.toggle('hidden', !isComputer);
     $('kind-field').classList.toggle('hidden', !isComputer);
     $('autoflip-row').classList.toggle('hidden', isComputer);
+    // who to play: one of the characters, or the plain computer at any rating
+    const who = Characters.byId(prefs.char);
+    for (const b of $('cast').children) {
+      const on = (b.dataset.c || null) === (prefs.char || null);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      const met = b.dataset.c && me().met && me().met[b.dataset.c];
+      b.classList.toggle('beaten', !!(met && met.w));
+    }
+    $('any-rating').classList.toggle('hidden', !!who);
+    $('char-card').classList.toggle('hidden', !who);
+    if (who) {
+      const met = (me().met || {})[who.id];
+      const score = met && met.w + met.l + met.d ? `You: ${met.w} won, ${met.l} lost${met.d ? `, ${met.d} drawn` : ''}` : 'You have not played a rated game yet.';
+      $('char-card').innerHTML = `<b>${esc(who.name)} ${esc(who.kind)}</b> <span class="cc-rating">${esc(CE.opponentFor(who.rating).label)}</span>
+        <div>${esc(who.about)}</div><div class="cc-score">${score}</div>`;
+    }
+    $('opt-chat').checked = !!prefs.chat;
+    $('chat-row').classList.toggle('hidden', !isComputer);
     // the computer's rating
     const O = CE.opponentFor(prefs.opp);
     $('opp').value = O.rating;
     $('opp').disabled = $('opp-num').disabled = engineOk === false;
     $('opp').style.setProperty('--fill', (O.rating - CE.MIN_RATING) / (CE.MAX_RATING - CE.MIN_RATING));
     if (document.activeElement !== $('opp-num')) $('opp-num').value = O.rating;
-    $('level-readout').textContent = O.name;
+    $('level-readout').textContent = who ? '' : O.name;
     $('level-blurb').innerHTML = `${esc(O.about)} <i>${esc(O.style)}.</i>`;
     const mine = me().rating, same = Math.round(mine.r) === O.rating;
     $('match-btn').classList.toggle('hidden', !mine.games || same);
@@ -8890,7 +9718,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     renderRatingCard();
     $('rated-note').innerHTML = !isComputer ? 'Two players, one device. Not rated.'
       : custom ? 'Not rated, because it starts from a custom position.'
-      : rated ? `<b>Rated</b> against ${esc(O.name)}, ${esc(O.label)}` : `Practice against ${esc(O.name)}, ${esc(O.label)}`;
+      : `${rated ? '<b>Rated</b>' : 'Practice'} against ${esc(who ? who.name : O.name)}, ${esc(who ? CE.opponentFor(who.rating).label : O.label)}`;
   }
 
   for (const [id, key] of Object.entries(SEGS)) {
@@ -8903,6 +9731,15 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       renderSetup();
     });
   }
+  $('cast').innerHTML = Characters.CAST.map((c) => `<button data-c="${c.id}" title="${esc(c.name)} ${esc(c.kind)}">
+      <span class="cast-face">${Faces.face(c.id)}<span class="cast-star">${icon('star')}</span></span><span class="cast-name">${esc(c.name)}</span><small>${c.rating >= CE.MAX_RATING ? 'Max' : c.rating}</small></button>`).join('')
+    + `<button data-c="" title="The plain computer, at any rating you like"><span class="cast-face plain">${icon('cpu')}</span><span class="cast-name">Any</span><small>rating</small></button>`;
+  $('cast').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || engineOk === false) return;
+    prefs.char = b.dataset.c || null;
+    savePrefs(); SFX.click(); renderSetup();
+  });
   function setOpponent(r) { prefs.opp = CE.clampRating(r); savePrefs(); renderSetup(); }
   $('opp').addEventListener('input', (e) => setOpponent(e.target.value));
   // Typing: follow along once the number is in range, tidy it up on leaving the box.
@@ -8914,7 +9751,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
   $('opp-num').addEventListener('focus', (e) => e.target.select());
   $('opp-num').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   $('match-btn').addEventListener('click', () => { SFX.click(); setOpponent(me().rating.r); });
-  for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-autoflip', 'autoFlip']]) {
+  for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-chat', 'chat'], ['opt-autoflip', 'autoFlip']]) {
     $(id).addEventListener('change', (e) => { prefs[key] = e.target.checked; savePrefs(); renderSetup(); });
   }
   $('opt-fen').addEventListener('input', (e) => { prefs.fen = e.target.value.trim(); savePrefs(); $('fen-note').classList.add('hidden'); renderSetup(); });
@@ -8947,7 +9784,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const human = mode === 'computer' ? (prefs.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : prefs.color) : 'w';
     const clock = parseClock(prefs.clock);
     startGame({
-      mode, opp: prefs.opp, kind: prefs.kind, human, orientation: mode === 'friend' && prefs.autoFlip ? startFen.split(' ')[1] : human,
+      mode, opp: prefs.opp, char: prefs.char, kind: prefs.kind, human, orientation: mode === 'friend' && prefs.autoFlip ? startFen.split(' ')[1] : human,
       theme: prefs.theme, startFen, moves: [],
       clock: clock ? { base: clock.base, inc: clock.inc, w: clock.base, b: clock.base } : null,
       opts: { evalBar: !!prefs.evalBar, dots: !!prefs.dots, autoFlip: !!prefs.autoFlip },
@@ -8970,7 +9807,8 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       drop(saveKeyFor(p.id));
       if (saved.countsIfLeft) {
         const before = Math.round(p.rating.r);
-        rate(p, saved.opp, 0, saved.human, 'left');
+        rate(p, saved.opp, 0, saved.human, 'left', saved.char);
+        if (saved.char) remember(p, saved.char, 'l', true);
         toast(`Counted as a loss. ${possessive(p.name)} rating: ${before} → ${Math.round(p.rating.r)}.`);
       }
       closeModal();
@@ -8983,8 +9821,8 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const slot = $('resume-slot');
     const data = readSave(load(saveKeyFor(roster.current)));
     if (!data) { slot.innerHTML = ''; return; }
-    const O = CE.opponentFor(data.opp);
-    const who = data.mode === 'computer' ? `${O.name}, ${O.label}${data.countsIfLeft ? ' · Rated' : ''}` : 'With a friend';
+    const O = CE.opponentFor(data.opp), ch = Characters.byId(data.char);
+    const who = data.mode === 'computer' ? `${ch ? ch.name : O.name}, ${O.label}${data.countsIfLeft ? ' · Rated' : ''}` : 'With a friend';
     const n = Math.ceil(data.moves.length / 2);
     slot.innerHTML = `
       <div class="resume-card">
@@ -9026,11 +9864,14 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       evalScore: null,
       ratingDone: false,
       playerId: roster.current,
+      char: null, talk: null, chat: [], // see CHAT
       analysis: null,       // see runAnalysis
       drawAsked: -99,       // the ply of the last draw offer to the computer
     };
     if (unratedReason()) game.kind = 'practice';
     else opts.evalBar = false;
+    const who = game.mode === 'computer' && Characters.byId(cfg.char);
+    if (who) { game.char = who.id; game.opp = who.rating; }
     selected = null; targets = []; hint = null; thinking = false; viewPly = null;
     clockSince = Date.now();
     closeModal();
@@ -9046,6 +9887,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     syncPieces(true);
     engine.newGame();
     if (game.mode === 'computer' && !maiaBroken) for (const m of CE.maiaMix(game.opp) || []) maia.ensure(m.net).catch(() => {}); // load while the pieces are set out
+    startChat(cfg.talk, cfg.chat);
     game.result = checkResult();
     game.ratingDone = !!game.result; // a finished position loaded from a save is not rated again
     save();
@@ -9063,6 +9905,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       moves: game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || '')),
       clock: game.clock ? { base: game.clock.base, inc: game.clock.inc, w: liveClock('w'), b: liveClock('b') } : null,
       opts: game.opts,
+      char: game.char, talk: game.talk ? game.talk.save() : null, chat: game.chat.slice(-30),
     });
   }
 
@@ -9082,7 +9925,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     SFX.click();
     const human = game.mode === 'computer' ? other(game.human) : 'w';
     startGame({
-      mode: game.mode, opp: game.opp, kind: game.kind, human,
+      mode: game.mode, opp: game.opp, char: game.char, kind: game.kind, human,
       orientation: game.mode === 'computer' ? human : (game.opts.autoFlip ? game.startFen.split(' ')[1] : 'w'),
       theme: game.theme, startFen: game.startFen, moves: [],
       clock: game.clock ? { base: game.clock.base, inc: game.clock.inc, w: game.clock.base, b: game.clock.base } : null,
@@ -9334,13 +10177,17 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     announceResult();
   }
 
+  /** The character across the board, or null for the plain computer or a friend. */
+  const foe = () => (game && game.char ? Characters.byId(game.char) : null);
+  /** Their name for a sentence: "Pip", "The computer" or "the computer". */
+  const foeName = (start = true) => (foe() ? foe().name : start ? 'The computer' : 'the computer');
   function playerName() { const p = playerById(game.playerId); return p ? p.name : 'You'; }
   function stripHTML(color) {
     const O = CE.opponentFor(game.opp);
     let name, sub;
     if (game.mode === 'computer') {
       if (color === game.human) { name = playerName(); sub = `Playing ${colorName(color)} · ${unratedReason() ? 'Practice' : 'Rated'}`; }
-      else { name = 'Computer'; sub = `${O.label} · ${O.name}`; }
+      else { name = foe() ? foe().name : 'Computer'; sub = `${O.label} · ${foe() ? foe().kind.replace(/^the /, '') : O.name}`; }
     } else { name = colorName(color); sub = ''; }
     const c = shown();
     // pieces this side has taken, grouped by kind, most valuable first
@@ -9360,7 +10207,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const adv = mat[color] - mat[other(color)];
     const isThinking = thinking && game.mode === 'computer' && color !== game.human;
     return `
-      <span class="ps-avatar" style="background-image:${pieceUrl(color + 'K')}"></span>
+      ${foe() && color !== game.human ? `<span class="ps-avatar has-face">${Faces.face(game.char)}</span>` : `<span class="ps-avatar" style="background-image:${pieceUrl(color + 'K')}"></span>`}
       <span class="ps-text"><div class="ps-name">${esc(name)}${isThinking ? '<span class="thinking"><i></i><i></i><i></i></span>' : ''}</div>${sub ? `<div class="ps-sub">${esc(sub)}</div>` : ''}</span>
       <span class="ps-captured">${caps}${adv > 0 ? `<span class="adv">+${adv}</span>` : ''}</span>
       ${game.clock ? `<span class="clock" data-c="${color}"></span>` : ''}`;
@@ -9384,7 +10231,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       if (game.mode === 'computer') {
         return r.winner === game.human
           ? { title: 'You win!', detail: `${cap(how)}. Well played.`, icon: '🏆', mood: 'win' }
-          : { title: 'The computer wins', detail: `${cap(how)}. Go over the game to see where it turned.`, icon: '♟️', mood: 'lose' };
+          : { title: `${foeName()} wins`, detail: `${cap(how)}. Go over the game to see where it turned.`, icon: '♟️', mood: 'lose' };
       }
       return { title: `${colorName(r.winner)} wins`, detail: `${cap(how)}.`, icon: '🏆', mood: 'win' };
     }
@@ -9412,7 +10259,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       html = `<span class="big">${esc(t.title)}</span>${esc(t.detail)}`;
     } else if (game.mode === 'computer') {
       if (c.turn() === game.human) html = c.inCheck() ? '<b>Check!</b> Your move. Get your king to safety.' : '<b>Your move.</b>';
-      else html = 'The computer is thinking…';
+      else html = `${esc(foeName())} is thinking…`;
     } else {
       html = `<b>${colorName(c.turn())} to move.</b>${c.inCheck() ? ' Check!' : ''}`;
     }
@@ -9517,6 +10364,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     $('draw-btn').disabled = !humanTurn || drawBusy || (game.mode === 'computer' && engineOk !== true);
     label('draw-btn', drawBusy ? 'Asking…' : 'Draw');
     $('mute-btn').innerHTML = icon(SFX.isMuted() ? 'mute' : 'sound');
+    renderChat();
     renderAnalysis();
   }
 
@@ -9601,6 +10449,108 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const x = Math.min(col + 0.86, 7.78), y = Math.max(row + 0.14, 0.22);
     return `<g class="mark-badge ${mark}"><circle cx="${x}" cy="${y}" r="0.2"/><text x="${x}" y="${y + 0.085}">${Analysis.MARKS[mark].sign}</text></g>`;
   }
+
+  /* ================= CHAT ================= */
+  // game.chat holds the messages, [{ me, t }]. game.talk decides what the
+  // character says (js/chat.js). A message from them appears after a moment
+  // of typing. If the player turns chat off, they say nothing at all.
+  function startChat(talk, chat) {
+    if (!foe()) return;
+    const p = playerById(game.playerId), met = p && p.met && p.met[game.char];
+    const named = p && !/^player \d+$/i.test(p.name) ? p.name : null;
+    game.talk = new Chat.Talk(foe(), { name: named, state: talk });
+    game.chat = Array.isArray(chat) ? chat.slice() : [];
+    game.typing = 0; game.tapped = []; game.turnSince = Date.now(); game.slowSaid = 0;
+    chatDrawn = null;
+    if (!game.chat.length) botSays(game.talk.hello(met), 700);
+  }
+  function botSays(text, wait = 0) {
+    if (!text || !game || !game.talk || !prefs.chat) return;
+    const g = game;
+    g.typing++;
+    // Longer lines take longer to type, up to a point.
+    const pace = Math.min(1700, 500 + text.length * 14) * (g.clock && g.clock.base <= 180000 ? 0.5 : 1);
+    setTimeout(() => { if (game === g) renderChat(); }, wait);
+    setTimeout(() => {
+      g.typing = Math.max(0, g.typing - 1);
+      if (game !== g || !prefs.chat) return;
+      g.chat.push({ me: false, t: text });
+      SFX.message();
+      if (!g.result) save();
+      renderChat();
+    }, wait + pace);
+  }
+  /** After their move: say something about the board, now and then. */
+  function remark() {
+    if (!game.talk || !prefs.chat) return;
+    game.turnSince = Date.now();
+    const text = game.talk.remark(game.chess, game.human, {
+      opening: game.startFen === START_FEN ? openingName(plies()) : null,
+      lowTime: game.clock && game.clock.base >= 180000 && liveClock(game.human) < 30000,
+    });
+    if (text) botSays(text, 350);
+  }
+  function sayGoodbye() {
+    if (!game.talk || !game.result) return;
+    game.goodbye = game.talk.farewell(game.result, game.human);
+    game.tapped = [];
+    botSays(game.goodbye, 300);
+  }
+  // Someone thinking for a long time without a clock gets a gentle word, twice at most.
+  setInterval(() => {
+    if (!game || !game.talk || !prefs.chat || game.result || game.clock || thinking || document.hidden) return;
+    if (plies() < 2 || game.slowSaid >= 2 || game.chess.turn() !== game.human) return;
+    if (Date.now() - game.turnSince > 60000 * (1 + game.slowSaid * 2)) { game.slowSaid++; botSays(game.talk.say('slow')); }
+  }, 2000);
+
+  const chatStage = () => (game.result ? 'end' : plies() < 4 ? 'start' : 'middle');
+  function tapReply(key, text) {
+    if (!game || !game.talk) return;
+    const g = game;
+    g.chat.push({ me: true, t: text });
+    g.tapped.push(key);
+    // Lots of chatter on one move: a nudge back to the board.
+    const now = plies();
+    if (g.chatPly !== now) { g.chatPly = now; g.chatCount = 0; }
+    g.chatCount++;
+    const yourTurn = !g.result && g.chess.turn() === g.human;
+    botSays(g.talk.answer(g.chatCount === 4 && yourTurn ? 'nag' : key), 450);
+    renderChat();
+  }
+  let chatDrawn = null;
+  function renderChat() {
+    const box = $('chat'), on = !!(game && game.talk && prefs.chat);
+    box.classList.toggle('hidden', !on);
+    $('game-screen').classList.toggle('with-chat', on);
+    if (!on) { chatDrawn = null; return; }
+    const log = $('chat-log');
+    if (chatDrawn === null) { log.innerHTML = ''; chatDrawn = 0; }
+    log.querySelector('.typing')?.remove();
+    for (; chatDrawn < game.chat.length; chatDrawn++) {
+      const m = game.chat[chatDrawn], prev = game.chat[chatDrawn - 1];
+      const first = !m.me && (!prev || prev.me);
+      log.insertAdjacentHTML('beforeend', `<div class="msg ${m.me ? 'me' : 'them'}">${m.me ? '' : `<span class="msg-face">${first ? Faces.face(game.char) : ''}</span>`}<span class="bubble">${esc(m.t)}</span></div>`);
+    }
+    if (game.typing) log.insertAdjacentHTML('beforeend', `<div class="msg them typing"><span class="msg-face">${Faces.face(game.char)}</span><span class="bubble" aria-hidden="true"><i></i><i></i><i></i></span></div>`);
+    log.scrollTop = log.scrollHeight;
+    const keys = Chat.replyKeys(chatStage(), game.tapped), sig = keys.join() + game.tapped.length;
+    const row = $('chat-replies');
+    if (row.dataset.sig !== sig + game.char) {
+      row.dataset.sig = sig + game.char;
+      row.innerHTML = keys.map((k) => {
+        const words = Characters.REPLIES[k];
+        return `<button class="reply" data-k="${k}">${esc(words[game.tapped.filter((x) => x === k).length % words.length])}</button>`;
+      }).join('');
+    }
+  }
+  $('chat-replies').addEventListener('click', (e) => {
+    const b = e.target.closest('.reply');
+    if (b) tapReply(b.dataset.k, b.textContent);
+  });
+  $('chat-off').addEventListener('click', () => {
+    SFX.click(); prefs.chat = false; savePrefs(); renderChat();
+    toast('Chat is off. You can turn it on again under More options.');
+  });
 
   /* ================= REVIEWING EARLIER MOVES ================= */
   function view(ply) {
@@ -9705,7 +10655,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const dots = an.moves.map((j, i) => (j.mark === 'blunder' || j.mark === 'mistake'
       ? `<circle class="${j.mark}" cx="${x(i + 1).toFixed(1)}" cy="${y(an.chances[i + 1]).toFixed(1)}" r="3"/>` : '')).join('');
     const at = drill ? drill.i : viewPly === null ? n : viewPly;
-    const who = (c) => (game.mode === 'friend' ? colorName(c) : c === game.human ? playerName() : 'Computer');
+    const who = (c) => (game.mode === 'friend' ? colorName(c) : c === game.human ? playerName() : foe() ? foe().name : 'Computer');
     const side = (c) => {
       const s = an[c];
       const bits = ['blunder', 'mistake', 'slip'].map((k) =>
@@ -9884,6 +10834,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     else if (m.captured) SFX.capture();
     else SFX.move();
     game.result = checkResult();
+    if (!game.result && game.mode === 'computer' && mover !== game.human) remark();
     save();
     renderAll();
     if (game.result) { requestEval(); announceResult(); return; }
@@ -9933,6 +10884,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
    *  king can be seen first. */
   function announceResult() {
     const g = game;
+    sayGoodbye();
     const wait = g.result && g.result.winner ? 1250 : 600;
     setTimeout(() => { if (game === g && g.result && !g.analysis) showResult(); }, wait);
   }
@@ -9959,7 +10911,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const maxMs = game.clock ? liveClock(me) / 30 + game.clock.inc * 0.8 : undefined;
     let mv;
     try {
-      mv = await maiaMove(game.opp);
+      mv = bookMove() || await maiaMove(game.opp);
       if (!mv && game && token === thinkToken) {
         const moves = game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || ''));
         mv = await engine.bestMove(fen, game.opp, { maxMs, start: game.startFen, moves });
@@ -9969,11 +10921,12 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       if (token !== thinkToken) return;
       thinking = false;
       renderAll();
-      toast('The computer could not choose a move. Try Take back, or start a new game.');
+      toast(`${foeName()} could not choose a move. Go back to the start screen and resume the game.`);
       return;
     }
     // Maia answers almost at once, which feels abrupt: pause like a person would.
-    let minWait = game && CE.opponentFor(game.opp).human ? 600 + Math.random() * 900 : 350;
+    let minWait = foe() ? (600 + Math.random() * 900) * foe().pace
+      : game && CE.opponentFor(game.opp).human ? 600 + Math.random() * 900 : 350;
     if (game && game.clock) minWait = Math.min(minWait, liveClock(me) / 40);
     const wait = minWait - (Date.now() - started);
     if (wait > 0) await sleep(wait);
@@ -10063,6 +11016,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     viewPly = null;
     drill = null; game.analysis = null;
     if (game.mode === 'computer') {
+      if (game.talk && Math.random() < 0.6) botSays(game.talk.say('takeback'));
       // Undo the computer's reply (if any) and then your last move.
       for (;;) {
         const m = game.chess.undo();
@@ -10096,6 +11050,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     if (!game || game.chess.fen() !== fen || !mv) { if (game) renderAll(); return; }
     const san = new Chess(fen).move(mv).san;
     hint = { from: mv.from, to: mv.to, san };
+    if (game.talk && Math.random() < 0.6) botSays(game.talk.say('hint'));
     save();
     renderAll();
   });
@@ -10124,7 +11079,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
       return;
     }
     // The computer accepts only when it is not ahead, and not in the opening.
-    if (plies() < 20) { toast('The computer declines. It is too early in the game for a draw.'); return; }
+    if (plies() < 20) { toast(`${foeName()} declines. It is too early in the game for a draw.`); return; }
     // One offer every five moves, or asking would tell you what it thinks of its position.
     if (plies() - game.drawAsked < 10) { toast('You offered a draw a moment ago. Play on a little first.'); return; }
     game.drawAsked = plies();
@@ -10137,7 +11092,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     // The score is for the side to move, which is you: the computer's view is the reverse.
     const compCp = !s ? 9999 : s.mate !== undefined ? (s.mate < 0 ? 9999 : -9999) : -s.cp;
     if (compCp <= 25) endByAgreement();
-    else { renderButtons(); toast('The computer declines the draw.'); }
+    else { renderButtons(); toast(`${foeName()} declines the draw.`); }
   });
   function endByAgreement() {
     closeModal();
@@ -10154,7 +11109,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const resigner = game.mode === 'computer' ? game.human : game.chess.turn();
     openModal(`
       <h2>Resign?</h2>
-      <div class="sub">${game.mode === 'computer' ? (unratedReason() ? 'The computer wins this practice game.' : 'The computer wins, and it counts toward your rating.') : `${colorName(resigner)} resigns and ${colorName(other(resigner))} wins.`}</div>
+      <div class="sub">${game.mode === 'computer' ? (unratedReason() ? `${foeName()} wins this practice game.` : `${foeName()} wins, and it counts toward your rating.`) : `${colorName(resigner)} resigns and ${colorName(other(resigner))} wins.`}</div>
       <div class="modal-buttons">
         <button class="btn btn-ghost" id="m-keep">Keep playing</button>
         <button class="btn btn-danger" id="m-resign">Resign</button>
@@ -10188,7 +11143,7 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const O = CE.opponentFor(game.opp);
     const d = new Date();
     const names = game.mode === 'computer'
-      ? { [game.human]: playerName(), [other(game.human)]: `${O.human && !maiaBroken ? 'Maia' : 'Stockfish'} (${O.name}, ${O.label})` }
+      ? { [game.human]: playerName(), [other(game.human)]: foe() ? `${foe().name} ${foe().kind} (${O.label})` : `${O.human && !maiaBroken ? 'Maia' : 'Stockfish'} (${O.name}, ${O.label})` }
       : { w: 'White', b: 'Black' };
     const r = game.result;
     const result = !r ? '*' : !r.winner ? '1/2-1/2' : r.winner === 'w' ? '1-0' : '0-1';
@@ -10242,9 +11197,11 @@ King's Indian Defense: Orthodox Variation, Aronin-Taimanov Defense|i1extd`;
     const t = resultText(game.result);
     SFX[t.mood]();
     openModal(`
-      <div class="trophy ${t.mood}">${t.icon}</div>
+      <div class="trophy ${t.mood}">${foe() ? Faces.face(game.char) : t.icon}</div>
       <h2>${esc(t.title)}</h2>
       <div class="sub">${esc(t.detail)}</div>
+      ${game.goodbye && prefs.chat ? `<div class="quote">${esc(game.goodbye)}</div>` : ''}
+      ${game.newStar ? `<div class="star-line">${icon('star')} A gold star for beating ${esc(foeName())}!</div>` : ''}
       ${ratingLine()}
       <div class="modal-buttons">
         <button class="btn ${canGoOver() ? 'btn-ghost' : 'btn-primary'}" id="m-rematch" title="${game.mode === 'computer' ? 'Play again with colors swapped' : 'Play again'}">Rematch</button>
