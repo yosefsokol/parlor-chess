@@ -191,7 +191,7 @@
     const slot = $('rating-slot');
     const p = me(), rt = p.rating, n = rt.games;
     let value;
-    if (!n) value = '<div class="rc-sub">No rating yet. Rated games against the computer earn one.</div>';
+    if (!n) value = '<div class="rc-sub">No rating yet. Rated games against the computer earn one.</div><button class="link-btn new-here" id="learn-link">New to chess? Take a lesson</button>';
     else {
       const last = rt.history[0];
       const delta = last ? last.after - last.before : 0;
@@ -207,6 +207,7 @@
         ${n ? '<button class="btn btn-ghost" id="rating-hist-btn">History</button>' : ''}
       </div></div>`;
     $('players-btn').addEventListener('click', () => { SFX.click(); showPlayers(); });
+    if ($('learn-link')) $('learn-link').addEventListener('click', () => { SFX.click(); showLessons(); });
     if (n) $('rating-hist-btn').addEventListener('click', showRatingHistory);
   }
 
@@ -407,6 +408,7 @@
   /* ================= SETUP SCREEN ================= */
   const SEGS = { 'seg-mode': 'mode', 'seg-color': 'color', 'seg-kind': 'kind', 'seg-theme': 'theme', 'seg-clock': 'clock' };
   $('human-top').textContent = CE.HUMAN_TOP;
+  $('lessons-btn').addEventListener('click', (e) => { e.stopPropagation(); SFX.click(); showLessons(); });
 
   function renderSetup() {
     for (const [id, key] of Object.entries(SEGS)) {
@@ -606,7 +608,7 @@
     game = {
       chess,
       startFen: cfg.startFen || START_FEN,
-      mode: cfg.mode === 'computer' && engineOk !== false ? 'computer' : 'friend',
+      mode: cfg.mode === 'lesson' ? 'lesson' : cfg.mode === 'computer' && engineOk !== false ? 'computer' : 'friend',
       opp: CE.clampRating(cfg.opp || CE.ratingOfLevel(cfg.level)),
       kind: cfg.kind || (cfg.assisted || opts.evalBar ? 'practice' : 'rated'),
       human: cfg.human || 'w',
@@ -630,7 +632,9 @@
     clockSince = Date.now();
     closeModal();
     $('setup-screen').classList.add('hidden');
+    $('lessons-screen').classList.add('hidden');
     $('game-screen').classList.remove('hidden');
+    $('game-screen').classList.toggle('in-lesson', game.mode === 'lesson');
     $('board').className = 'theme-' + game.theme;
     $('game-screen').classList.toggle('with-eval', opts.evalBar);
     $('evalbar').classList.toggle('hidden', !opts.evalBar);
@@ -651,7 +655,7 @@
   }
 
   function save() {
-    if (!game) return;
+    if (!game || game.mode === 'lesson') return;
     if (game.result) { recordRating(); drop(saveKeyFor(game.playerId)); return; }
     store(saveKeyFor(game.playerId), {
       v: 3, mode: game.mode, opp: game.opp, kind: game.kind, human: game.human,
@@ -664,6 +668,7 @@
   }
 
   function toSetup() {
+    if (game && game.mode === 'lesson') { showLessons(); return; }
     cancelThinking();
     engine.cancel();
     closeModal();
@@ -937,6 +942,7 @@
   const foeName = (start = true) => (foe() ? foe().name : start ? 'The computer' : 'the computer');
   function playerName() { const p = playerById(game.playerId); return p ? p.name : 'You'; }
   function stripHTML(color) {
+    if (game.mode === 'lesson') return lessonStrip(color);
     const O = CE.opponentFor(game.opp);
     let name, sub;
     if (game.mode === 'computer') {
@@ -1120,6 +1126,7 @@
     $('mute-btn').innerHTML = icon(SFX.isMuted() ? 'mute' : 'sound');
     renderChat();
     renderAnalysis();
+    renderLesson();
   }
 
   /* ---- evaluation bar ---- */
@@ -1176,10 +1183,11 @@
       items.push({ kind: 'mark', mark: j.mark, at: game.chess.history({ verbose: true })[viewPly - 1].to });
     }
     if (drill && drill.state === 'shown') items.push({ kind: 'better', from: drill.best.slice(0, 2), to: drill.best.slice(2, 4) });
+    if (game && game.mode === 'lesson') items.push(...lessonMarks());
     const key = items.length ? JSON.stringify(items) + game.orientation : '';
     if (key === arrowKey) return; // already showing: do not restart the animation
     arrowKey = key;
-    svg.innerHTML = items.map((it) => (it.kind === 'mark' ? markSVG(it) : arrowSVG(it))).join('');
+    svg.innerHTML = items.map((it) => (it.kind === 'mark' ? markSVG(it) : it.kind === 'star' ? starSVG(it) : it.kind === 'ring' ? ringSVG(it) : arrowSVG(it))).join('');
   }
   function arrowSVG({ kind, from, to }) {
     const a = cellOf(from), b = cellOf(to);
@@ -1196,6 +1204,14 @@
           <path stroke-width="0.02" d="M 0 ${w / 2} L ${bx} ${w / 2} L ${bx} ${w * 1.6} L ${len} 0 L ${bx} ${-w * 1.6} L ${bx} ${-w / 2} L 0 ${-w / 2} Z"/>
         </g>
       </g>`;
+  }
+  function starSVG({ at }) {
+    const { col, row } = cellOf(at);
+    return `<g transform="translate(${col + 0.16} ${row + 0.16}) scale(${0.68 / 24})"><path class="lesson-star" d="M12 2l3 6.300 7 .9-5.100 4.800 1.300 6.900L12 17.600l-6.200 3.300 1.300-6.900L2 9.200l7-.9z"/></g>`;
+  }
+  function ringSVG({ at }) {
+    const { col, row } = cellOf(at);
+    return `<rect class="lesson-ring" x="${col + 0.05}" y="${row + 0.05}" width="0.9" height="0.9" rx="0.12"/>`;
   }
   /** A round mark on the corner of the square a doubtful move reached. */
   function markSVG({ mark, at }) {
@@ -1306,9 +1322,258 @@
     toast('Chat is off. You can turn it on again under More options.');
   });
 
+  /* ================= LESSONS ================= */
+  // A lesson runs on the ordinary board, as a game of mode 'lesson'. The steps
+  // are in js/lessons.js. game.lesson: { def, i, state, note, slips, hints, ... }
+  // state: 'ask' (the student's turn), 'busy', or 'good' (done, waiting for Next).
+  const doneLessons = () => me().lessons || {};
+
+  function showLessons() {
+    cancelThinking(); engine.cancel(); closeModal();
+    game = null; drill = null;
+    $('game-screen').classList.add('hidden');
+    $('setup-screen').classList.add('hidden');
+    $('lessons-screen').classList.remove('hidden');
+    renderLessons();
+  }
+  function renderLessons() {
+    const done = doneLessons(), n = Lessons.ALL.filter((l) => done[l.id]).length;
+    const next = Lessons.ALL.find((l) => !done[l.id]);
+    $('lessons-head').innerHTML = `${Faces.face('odalys', 'lh-face')}<div><h2>Lessons with Odalys</h2>
+      <p>${n === 0 ? 'Good evening. Pull up a chair. We begin at the beginning, or anywhere you like.' : n === Lessons.ALL.length ? 'You have finished every lesson. Now go and play. Then come back and tell me about it.' : `${n} of ${Lessons.ALL.length} done. Good. Shall we go on?`}</p></div>`;
+    $('lessons-list').innerHTML = Lessons.CHAPTERS.map((c) => `
+      <section class="chapter"><h3>${esc(c.name)}</h3><p>${esc(c.about)}</p><div class="chapter-lessons">
+        ${c.lessons.map((l) => { const d = done[l.id]; return `<button class="lesson-btn${d ? ' done' : ''}${l === next ? ' next' : ''}" data-l="${l.id}">
+          <span class="lb-mark" title="${d ? (d.clean ? 'Done, with no slips' : 'Done') : ''}">${d ? icon(d.clean ? 'star' : 'check') : ''}</span>${esc(l.name)}</button>`; }).join('')}
+      </div></section>`).join('');
+    $('lessons-go').textContent = next ? `${n ? 'Next' : 'First lesson'}: ${next.name}` : 'Back to the parlor';
+    $('lessons-go').dataset.l = next ? next.id : '';
+  }
+  $('lessons-list').addEventListener('click', (e) => { const b = e.target.closest('[data-l]'); if (b) { SFX.click(); startLesson(b.dataset.l); } });
+  $('lessons-go').addEventListener('click', (e) => { SFX.click(); if (e.currentTarget.dataset.l) startLesson(e.currentTarget.dataset.l); else leaveLessons(); });
+  $('lessons-back').addEventListener('click', () => { SFX.click(); leaveLessons(); });
+  function leaveLessons() {
+    $('lessons-screen').classList.add('hidden');
+    $('setup-screen').classList.remove('hidden');
+    renderSetup();
+  }
+
+  function startLesson(id) {
+    const def = Lessons.byId(id);
+    startGame({ mode: 'lesson', theme: prefs.theme, moves: [], opts: { dots: true } });
+    game.lesson = { def, i: 0, slips: 0, hints: 0 };
+    lessonStep(0, true);
+  }
+  const lessonNow = () => game.lesson.def.steps[game.lesson.i];
+  const lessonOpen = () => { const L = game.lesson, s = L && lessonNow(); return !!(L && L.state === 'ask' && (s.find || s.stars || s.play)); };
+
+  function setPosition(fen, entrance) {
+    game.chess = new Chess(fen, { skipValidation: true }); // some positions have no kings
+    game.startFen = fen; game.fensAt = null;
+    selected = null; targets = [];
+    syncPieces(entrance);
+  }
+  function lessonStep(i, entrance) {
+    const L = game.lesson, s = L.def.steps[i];
+    L.i = i; L.note = null; L.arrow = null; L.moves = 0; L.tapped = []; L.asked = 0;
+    L.stars = s.stars ? s.stars.slice() : []; L.caps = s.captures || 0;
+    L.state = s.find || s.stars || s.play || s.tap ? 'ask' : 'good';
+    if (s.fen) {
+      const turn = s.fen.split(' ')[1], side = turn === 'b' && s.find ? 'b' : 'w';
+      if (game.orientation !== side || entrance) { game.orientation = side; buildSquares(); }
+      setPosition(s.fen, entrance);
+    }
+    L.from = game.chess.fen();
+    game.human = game.chess.turn();
+    renderAll();
+    boardIntoView();
+  }
+  /** The student did it. */
+  function lessonGood() {
+    const L = game.lesson, s = lessonNow();
+    L.state = 'good'; L.note = null; L.arrow = null; L.praised = true;
+    SFX.promote();
+    renderAll();
+  }
+  function lessonSlip(text, counts = true) {
+    const L = game.lesson;
+    if (counts) L.slips++;
+    L.note = text; L.noteKind = counts ? 'no' : 'so';
+    SFX[counts ? 'illegal' : 'click']();
+  }
+  /** Put the position back to the start of the step. */
+  function lessonAgain() {
+    const L = game.lesson, s = lessonNow();
+    L.stars = s.stars ? s.stars.slice() : []; L.caps = s.captures || 0; L.moves = 0; L.arrow = null;
+    setPosition(L.from);
+    L.state = 'ask';
+    renderAll();
+  }
+  function lessonTap(sq) {
+    const L = game.lesson, s = L && lessonNow();
+    if (!s || !s.tap || L.state !== 'ask') return false;
+    if (sq === s.tap[L.tapped.length]) {
+      L.tapped.push(sq); L.note = null; SFX.move();
+      if (L.tapped.length === s.tap.length) lessonGood(); else renderAll();
+    } else { lessonSlip(`That is ${sq}. The letter is the column, the number is the row.`); renderAll(); }
+    return true;
+  }
+
+  async function lessonMove(mv) {
+    const g = game, L = g.lesson, s = lessonNow(), i = L.i;
+    const here = () => game === g && L.i === i;
+    const m = g.chess.move(mv), u = m.from + m.to + (m.promotion || '');
+    L.state = 'busy'; L.arrow = null; L.note = null; selected = null; targets = [];
+    animateMove(m);
+    if (m.captured) SFX.capture(); else SFX.move();
+    L.moves++;
+
+    if (s.stars) {
+      if (L.stars.includes(m.to)) { L.stars = L.stars.filter((x) => x !== m.to); SFX.message(); }
+      if (m.captured) L.caps--;
+      // only the student moves: hand the turn straight back
+      const f = m.after.split(' '); f[1] = m.color; f[3] = '-';
+      renderAll();
+      await sleep(ANIM_MS + 70);
+      if (!here()) return;
+      g.chess = new Chess(f.join(' '), { skipValidation: true });
+      if (!L.stars.length && L.caps <= 0) { lessonGood(); return; }
+      if (s.limit && L.moves >= s.limit) { lessonSlip('Nearly. It can be done in fewer moves. Try once more.'); await sleep(500); if (here()) lessonAgain(); return; }
+      L.state = 'ask'; renderAll(); return;
+    }
+
+    if (s.play) { lessonPlay(m, here); return; }
+
+    if (s.mate ? g.chess.isCheckmate() : s.find.includes(u)) {
+      const r = s.reply && (typeof s.reply === 'object' ? s.reply[u] : s.reply);
+      if (!r) { await sleep(ANIM_MS + 40); if (here()) lessonGood(); return; }
+      renderAll();
+      await sleep(750); if (!here()) return;
+      const a = g.chess.move({ from: r.slice(0, 2), to: r.slice(2, 4), promotion: r[4] });
+      animateMove(a); if (a.captured) SFX.capture(); else SFX.move();
+      renderAll();
+      await sleep(ANIM_MS + 150); if (!here()) return;
+      lessonStep(i + 1);
+      return;
+    }
+    // Something else. Say why if the lesson has a word for it, then put it back.
+    const open = s.open || L.def.open, also = s.also && s.also[u], wrong = s.wrong && s.wrong[u];
+    if (also) lessonSlip(also, false);
+    else if (wrong) lessonSlip(wrong);
+    else if (s.mate && g.chess.isStalemate()) lessonSlip('Stalemate! He has no move and is not in check. That is only a draw.');
+    else if (s.mate) lessonSlip(g.chess.inCheck() ? 'Check, but he can still get out of it. Look for the one that leaves no way out.' : 'That does not check him. Checkmate begins with check.');
+    else if (s.miss) lessonSlip(s.miss, false);
+    else if (open) lessonSlip('A reasonable move, but not the one I have in mind. Look again.', false);
+    else lessonSlip('Not that one. Look again.');
+    renderAll();
+    await sleep(900);
+    if (here()) lessonAgain();
+  }
+
+  /** Playing on against Stockfish until mate or a new queen. */
+  async function lessonPlay(m, here) {
+    const g = game, L = g.lesson, s = lessonNow(), c = g.chess;
+    const fail = async (text) => { lessonSlip(text); renderAll(); await sleep(1500); if (here()) lessonAgain(); };
+    renderAll();
+    if (c.isCheckmate()) { await sleep(ANIM_MS + 60); if (here()) lessonGood(); return; }
+    if (c.isStalemate()) { fail('Stalemate. He has no move and is not in check, so it is a draw. From the top.'); return; }
+    if (s.play === 'promote' && m.promotion && !c.moves({ verbose: true }).some((x) => x.to === m.to)) { await sleep(ANIM_MS + 60); if (here()) lessonGood(); return; }
+    let r = null;
+    const t = Date.now();
+    try { r = engineOk === true ? await engine.bestMove(c.fen(), CE.MAX_RATING, { maxMs: 350 }) : null; } catch (e) { /* any move will do */ }
+    if (!here()) return;
+    if (!r) { const all = c.moves({ verbose: true }); r = all[Math.floor(Math.random() * all.length)]; }
+    await sleep(Math.max(0, 500 - (Date.now() - t))); if (!here()) return;
+    const a = c.move(r);
+    animateMove(a); if (a.captured) SFX.capture(); else SFX.move();
+    if (c.isInsufficientMaterial()) { fail('He took your last piece, and without it you cannot win. Keep it guarded, or far away.'); return; }
+    if (s.play === 'promote' && !c.board().some((row) => row.some((p) => p && p.color === g.human && p.type !== 'k'))) { fail('He caught the pawn. Start again.'); return; }
+    if (c.isThreefoldRepetition()) { fail('The same position three times is a draw. Try a different plan.'); return; }
+    if (L.moves >= s.limit) { fail(`That was ${s.limit} moves. He is holding out too well. Start again, and make the box smaller each time.`); return; }
+    L.state = 'ask'; renderAll();
+  }
+
+  async function lessonHint() {
+    const g = game, L = g.lesson, s = lessonNow(), i = L.i;
+    L.hints++;
+    if (s.play) {
+      let h = null; try { h = await engine.hint(g.chess.fen()); } catch (e) { /* none */ }
+      if (game !== g || L.i !== i || L.state !== 'ask' || !h) return;
+      L.arrow = h.from + h.to; renderAll(); return;
+    }
+    L.asked++;
+    if (s.hint && L.asked === 1) { L.note = s.hint; L.noteKind = 'so'; }
+    else if (s.find) {
+      const u = s.find.find((x) => g.chess.moves({ verbose: true }).some((y) => y.from + y.to === x.slice(0, 4)));
+      L.arrow = u; L.note = 'Like this. Now you play it.'; L.noteKind = 'so';
+    }
+    renderAll();
+  }
+  function lessonNext() {
+    const L = game.lesson;
+    if (L.i + 1 < L.def.steps.length) { lessonStep(L.i + 1); return; }
+    // finished
+    const p = playerById(game.playerId) || me(), clean = !L.slips && !L.hints;
+    p.lessons = p.lessons || {};
+    const was = p.lessons[L.def.id];
+    p.lessons[L.def.id] = { clean: clean || !!(was && was.clean) };
+    saveRoster();
+    const next = Lessons.ALL[Lessons.ALL.indexOf(L.def) + 1];
+    SFX.win();
+    if (clean) confetti();
+    openModal(`<div class="trophy win">${Faces.face('odalys')}</div><h2>${esc(L.def.name)}: done</h2>
+      <div class="quote">${clean ? 'Not one slip. I shall have to find you something harder.' : 'Good work. Do it once more some day, and see if you need me at all.'}</div>
+      ${clean ? `<div class="star-line">${icon('star')} A gold star</div>` : ''}
+      <div class="modal-buttons"><button class="btn btn-ghost" id="m-all">All lessons</button>
+      ${next ? `<button class="btn btn-primary" id="m-next">Next: ${esc(next.name)}</button>` : ''}</div>`);
+    $('m-all').addEventListener('click', () => { SFX.click(); showLessons(); });
+    if (next) $('m-next').addEventListener('click', () => { SFX.click(); startLesson(next.id); });
+  }
+
+  /** Arrows, ringed squares and stars for the step. */
+  function lessonMarks() {
+    const L = game.lesson; if (!L) return [];
+    const s = lessonNow(), out = [];
+    const arrow = (a, kind) => out.push({ kind, from: a.slice(0, 2), to: a.slice(2, 4) });
+    const fresh = L.moves === 0 && !L.praised;
+    if (fresh) for (const sq of s.mark || []) out.push({ kind: 'ring', at: sq });
+    if (fresh) for (const a of s.arrows || []) arrow(a, 'lesson');
+    for (const sq of L.tapped || []) out.push({ kind: 'ring', at: sq });
+    for (const sq of L.stars || []) out.push({ kind: 'star', at: sq });
+    if (L.arrow) arrow(L.arrow, 'hint');
+    return out;
+  }
+  function lessonStrip(color) {
+    const L = game.lesson; if (!L) return '';
+    if (color === game.orientation) return ''; // the student's own strip is hidden during a lesson
+    return `<span class="ps-avatar has-face">${Faces.face('odalys')}</span><span class="ps-text"><div class="ps-name">Odalys</div><div class="ps-sub">${esc(L.def.name)}</div></span>
+      <span class="ps-steps" role="img" aria-label="Step ${L.i + 1} of ${L.def.steps.length}">${L.def.steps.map((_, k) => `<i class="${k < L.i ? 'past' : k === L.i ? 'now' : ''}"></i>`).join('')}</span>`;
+  }
+  function renderLesson() {
+    const box = $('lesson'), L = game && game.lesson;
+    box.classList.toggle('hidden', !L);
+    if (!L) { box.innerHTML = ''; return; }
+    const s = lessonNow(), good = L.state === 'good', last = L.i === L.def.steps.length - 1;
+    const did = good && L.praised && s.good;
+    const btn = (id, text, main) => `<button class="btn ${main ? 'btn-primary' : 'btn-ghost'}" id="${id}">${text}</button>`;
+    const left = s.play && s.limit <= 15 ? '' : s.play && L.moves ? `<span class="ls-count">Move ${L.moves} of ${s.limit}</span>` : '';
+    const html = `<div class="ls-say${did ? ' ls-good' : ''}">${esc(did ? s.good : s.say)}</div>
+      ${L.note ? `<div class="ls-note ${L.noteKind}">${esc(L.note)}</div>` : ''}
+      <div class="ls-buttons">${good ? btn('ls-next', last ? 'Finish' : 'Next', true)
+        : `${s.find || s.play ? btn('ls-hint', L.asked && s.find ? 'Show me' : 'Hint') : ''}${s.stars || s.play ? btn('ls-again', 'Start over') : ''}`}${left}
+        <button class="link-btn" id="ls-leave">All lessons</button></div>`;
+    if (html === L.drawn && box.firstChild) return; // leave the text and focus alone if nothing changed
+    L.drawn = html;
+    box.innerHTML = html;
+    if ($('ls-next')) $('ls-next').addEventListener('click', () => { SFX.click(); L.praised = false; lessonNext(); });
+    if ($('ls-hint')) $('ls-hint').addEventListener('click', () => { if (L.state === 'ask') { SFX.click(); lessonHint(); } });
+    if ($('ls-again')) $('ls-again').addEventListener('click', () => { if (L.state === 'ask') { SFX.click(); L.note = null; lessonAgain(); } });
+    $('ls-leave').addEventListener('click', () => { SFX.click(); showLessons(); });
+  }
+
   /* ================= REVIEWING EARLIER MOVES ================= */
   function view(ply) {
-    if (!game) return;
+    if (!game || game.mode === 'lesson') return;
     const n = plies();
     // Once a game has been gone over, its last move can be looked at like any other.
     const reviewable = game.analysis && game.analysis.done;
@@ -1519,6 +1784,7 @@
 
   /* ================= MOVES ================= */
   function canHumanMove() {
+    if (game && game.mode === 'lesson') return lessonOpen() && !spinning && $('promo').classList.contains('hidden');
     if (drill) return drill.state === 'ask' && !spinning && $('promo').classList.contains('hidden');
     return game && !game.result && !thinking && !spinning && viewPly === null && $('promo').classList.contains('hidden') &&
       (game.mode === 'friend' || game.chess.turn() === game.human);
@@ -1563,6 +1829,7 @@
   }
 
   function applyMove(mv) {
+    if (game.mode === 'lesson') { lessonMove(mv); return; }
     if (drill) { tryDrillMove(mv); return; }
     const mover = game.chess.turn();
     const wasRunning = clockRunning();
@@ -1702,6 +1969,7 @@
     if (!game || spinning || (e.button !== undefined && e.button !== 0)) return;
     if (viewPly !== null && !drill && !game.result && $('promo').classList.contains('hidden')) { goLive(); return; }
     const sq = squareFromPoint(e.clientX, e.clientY);
+    if (sq && game.mode === 'lesson' && lessonTap(sq)) { e.preventDefault(); return; }
     if (!sq || !canHumanMove()) return;
     if (selected && targets.includes(sq)) { e.preventDefault(); tryHumanMove(selected, sq); return; }
     const p = playing().get(sq);
@@ -1929,19 +2197,20 @@
   }
 
   /* ================= MODALS ================= */
+  const SCREENS = ['setup-screen', 'game-screen', 'lessons-screen'];
   let focusBefore = null;
   function openModal(html) {
     if ($('modal-backdrop').classList.contains('hidden')) focusBefore = document.activeElement;
     $('modal').innerHTML = html;
     $('modal-backdrop').classList.remove('hidden');
-    for (const id of ['setup-screen', 'game-screen']) $(id).inert = true; // keep the keyboard inside the dialog
+    for (const id of SCREENS) $(id).inert = true; // keep the keyboard inside the dialog
     const first = $('modal').querySelector('.modal-buttons .btn-primary') || $('modal').querySelector('.modal-buttons .btn');
     if (first) first.focus({ preventScroll: true });
   }
   function closeModal() {
     if ($('modal-backdrop').classList.contains('hidden')) return;
     $('modal-backdrop').classList.add('hidden');
-    for (const id of ['setup-screen', 'game-screen']) $(id).inert = false;
+    for (const id of SCREENS) $(id).inert = false;
     if (focusBefore && focusBefore.isConnected) focusBefore.focus({ preventScroll: true });
   }
   $('modal-backdrop').addEventListener('click', (e) => { if (e.target.id === 'modal-backdrop') closeModal(); });
@@ -2069,5 +2338,5 @@
 
   renderSetup();
   // For testing in the browser console.
-  window.PARLOR = { get game() { return game; }, get drill() { return drill; }, get view() { return viewPly; }, engine, maia, get maiaBroken() { return maiaBroken; }, startGame, goTo: view };
+  window.PARLOR = { get game() { return game; }, get drill() { return drill; }, get view() { return viewPly; }, engine, maia, get maiaBroken() { return maiaBroken; }, startGame, startLesson, goTo: view };
 })();

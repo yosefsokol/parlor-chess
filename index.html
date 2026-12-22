@@ -43,6 +43,7 @@
   <symbol id="i-prev" viewBox="0 0 24 24"><g fill="currentColor"><path d="M16 6v12l-9-6z"/></g></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><g fill="currentColor"><path d="M8 6v12l9-6z"/></g></symbol>
   <symbol id="i-last" viewBox="0 0 24 24"><g fill="currentColor"><path d="M5 6v12l9-6z"/></g><path d="M18 6v12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4.500 4.500L19 7"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.300L12 17.100l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z"/></symbol>
 </svg>
 
@@ -68,6 +69,7 @@
         <div class="seg" id="seg-mode">
           <button data-v="computer" class="on"><svg class="ic" aria-hidden="true"><use href="#i-cpu"/></svg> Computer</button>
           <button data-v="friend"><svg class="ic" aria-hidden="true"><use href="#i-people"/></svg> Friend, here</button>
+          <button id="lessons-btn"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg> Lessons</button>
         </div>
       </div>
 
@@ -155,6 +157,20 @@
   </div>
 </div>
 
+<!-- ======= LESSONS ======= -->
+<div id="lessons-screen" class="screen hidden">
+  <div class="setup-card">
+    <div class="setup-scroll">
+      <header id="lessons-head"></header>
+      <div id="lessons-list"></div>
+    </div>
+    <div class="start-bar">
+      <button id="lessons-go" class="btn btn-primary btn-wide"></button>
+      <button id="lessons-back" class="btn btn-ghost">Back</button>
+    </div>
+  </div>
+</div>
+
 <!-- ======= GAME SCREEN ======= -->
 <div id="game-screen" class="screen hidden">
   <div id="board-col">
@@ -172,6 +188,7 @@
   </div>
 
   <div id="sidebar">
+    <div id="lesson" class="hidden" role="region" aria-live="polite" aria-label="The lesson"></div>
     <div id="status" role="status" aria-live="polite"></div>
     <div id="actions">
       <button class="btn act btn-primary" id="analyze-btn" title="Find the mistakes and the better moves"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg><span>Go over the game</span></button>
@@ -221,6 +238,7 @@
 <script src="js/faces.js"></script>
 <script src="js/characters.js"></script>
 <script src="js/chat.js"></script>
+<script src="js/lessons.js"></script>
 <script src="js/ui.js"></script>
 
 <!-- Offline support. Service workers only run over http/https, so this is a

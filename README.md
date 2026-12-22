@@ -6,6 +6,12 @@ grandmaster, or against a friend on the same device. It shares its look with
 
 ## Features
 
+- **Thirty lessons with Odalys the owl**, from how the pieces move to forks,
+  checkmates, first openings and endgames. Everything is done on the board:
+  collect stars, find the move, or play out a checkmate against Stockfish. A
+  lesson with no slips or hints earns a gold star. The lessons are in
+  `js/lessons.js`. After changing one, run `node tools/check-lessons.js`,
+  which checks every position with Stockfish.
 - **Nine characters to play**, from Pip the mouse (400) to Cinder the dragon
   (full strength). Each has their own openings, pace and way of talking. They
   text you during the game, you tap replies, and they remember how your last
