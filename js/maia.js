@@ -281,9 +281,9 @@
   /* ================= ON THE PAGE ================= */
 
   /**
-   * Loads a Maia model when it is first needed and runs it in a Web Worker, so
-   * the page stays smooth while it works. If workers are unavailable, it runs
-   * on the page instead.
+   * Loads Maia models as they are needed and runs them in a Web Worker, so the
+   * page stays smooth while they work. If workers are unavailable, they run on
+   * the page instead.
    *   loadModel(name) -> Promise<ArrayBuffer>
    *   createWorker()  -> Worker, or null
    */
@@ -292,9 +292,8 @@
       this.loadModel = loadModel;
       this.worker = null;
       try { this.worker = createWorker ? createWorker() : null; } catch (e) { this.worker = null; }
-      this.local = null;      // MaiaNet on the page, when there is no worker
-      this.loaded = null;     // model name now in use
-      this.loading = null;    // { name, promise }
+      this.local = {};          // networks on the page, when there is no worker
+      this.models = new Map();  // name -> promise that it is loaded
       this.pending = new Map();
       this.nextId = 1;
       if (this.worker) {
@@ -305,10 +304,10 @@
           if (e.data.error) p.reject(new Error(e.data.error)); else p.resolve(e.data);
         };
         this.worker.onerror = (e) => {
-          // A worker that cannot start: fall back to the page.
+          // A worker that cannot start: use the page from now on.
+          this.worker = null; this.models.clear();
           for (const p of this.pending.values()) p.reject(new Error('Maia worker failed'));
           this.pending.clear();
-          this.worker = null; this.loaded = null; this.loading = null;
           if (e && e.preventDefault) e.preventDefault();
         };
       }
@@ -320,48 +319,60 @@
         this.worker.postMessage(Object.assign({ id }, msg), transfer || []);
       });
     }
-    /** Make sure this model is loaded (only one is kept at a time). */
+    /** Resolves when this model is loaded. A failed load can be tried again. */
     ensure(name) {
-      if (this.loaded === name) return Promise.resolve();
-      if (this.loading && this.loading.name === name) return this.loading.promise;
+      if (this.models.has(name)) return this.models.get(name);
       const promise = (async () => {
         const buf = await this.loadModel(name);
         if (this.worker) {
-          try { await this.call({ type: 'load', name, buffer: buf }, [buf]); }
-          catch (e) { this.worker = null; this.local = new MaiaNet(await this.loadModel(name)); }
-        } else this.local = new MaiaNet(buf);
-        this.loaded = name;
+          try { await this.call({ type: 'load', name, buffer: buf }, [buf]); return; }
+          catch (e) { this.worker = null; }
+          this.local[name] = new MaiaNet(await this.loadModel(name));
+        } else this.local[name] = new MaiaNet(buf);
       })();
-      this.loading = { name, promise };
-      promise.catch(() => {}).then(() => { if (this.loading && this.loading.promise === promise) this.loading = null; });
+      this.models.set(name, promise);
+      promise.catch(() => this.models.delete(name));
       return promise;
     }
     /** Probabilities of the legal moves in the last of these positions. */
-    async probabilities(name, fens, moves) {
+    async probabilities(name, fens, moves, temperature = 1) {
       await this.ensure(name);
       const planes = encode(fens);
-      let out;
-      if (this.worker) out = (await this.call({ type: 'run', name, planes }, [planes.buffer])).out;
-      else out = this.local.forward(planes);
-      return moveProbabilities(out, moves, parseFen(fens[fens.length - 1]).turn);
+      const out = this.worker
+        ? (await this.call({ type: 'run', name, planes }, [planes.buffer])).out
+        : this.local[name].forward(planes);
+      return moveProbabilities(out, moves, parseFen(fens[fens.length - 1]).turn, temperature);
+    }
+    /** One move from a mix of settings, [{ net, temp, share }] (see js/engine.js). */
+    async play(mix, fens, moves, rng = Math.random) {
+      const s = chooseSetting(mix, rng);
+      return pickMove(await this.probabilities(s.net, fens, moves, s.temp), rng, floorFor(s.temp)).move;
     }
   }
 
-  const API = { MaiaNet, readWeights, encode, parseFen, nnMove, moveProbabilities, pickMove, MaiaClient };
+  function chooseSetting(mix, rng) {
+    let r = rng();
+    for (const s of mix) { r -= s.share; if (r <= 0) return s; }
+    return mix[mix.length - 1];
+  }
+  /** Moves less likely than this are never played. Careless settings may play anything. */
+  const floorFor = (temp) => Math.min(0.02, Math.max(0, 0.02 * (1.5 - temp) / 0.5));
+
+  const API = { MaiaNet, readWeights, encode, parseFen, nnMove, moveProbabilities, pickMove, chooseSetting, floorFor, MaiaClient };
 
   /* ================= IN A WORKER ================= */
   const inWorker = typeof importScripts === 'function' && typeof document === 'undefined' && typeof module === 'undefined';
   if (inWorker) {
-    let net = null, name = null;
+    const nets = {};
     self.onmessage = (e) => {
       const m = e.data;
       try {
         if (m.type === 'load') {
-          net = new MaiaNet(m.buffer); name = m.name;
+          nets[m.name] = new MaiaNet(m.buffer);
           self.postMessage({ id: m.id, ok: true });
         } else if (m.type === 'run') {
-          if (!net || name !== m.name) throw new Error('model not loaded: ' + m.name);
-          const out = net.forward(m.planes);
+          if (!nets[m.name]) throw new Error('model not loaded: ' + m.name);
+          const out = nets[m.name].forward(m.planes);
           self.postMessage({ id: m.id, out }, [out.buffer]);
         }
       } catch (err) {

@@ -6,29 +6,33 @@ grandmaster, or against a friend on the same device. It shares its look with
 
 ## Features
 
-- **Ten computer levels**, from about 400 to full strength (3000+).
-  - Levels 3 to 5 play in a **human style**. They use
-    [Maia](https://maiachess.com), networks trained on millions of online
-    games to choose the moves that people of a given rating choose (the
-    1100, 1500 and 1900 networks). They make plans and mistakes the way
-    people do.
-  - The other levels use [Stockfish](https://stockfishchess.org), the
-    strongest open-source chess engine. It also gives the hints and the
-    evaluation bar.
+- **Play a computer of any rating**, from 400 to full strength. Slide to a
+  rough strength, type an exact number, or match your own rating.
+  - Up to about 1550 it plays in a **human style**, using
+    [Maia](https://maiachess.com): networks trained on millions of online
+    games to choose the moves people choose. It makes plans and mistakes the
+    way people do.
+  - Above that it is [Stockfish](https://stockfishchess.org), the strongest
+    open-source chess engine, which also gives the hints and the analysis.
   - Both run inside the page, with no internet needed once loaded.
+- **Go over the game** when it ends: a chart of who was winning, the doubtful
+  moves marked, an accuracy for each side, and the better moves shown. Then
+  **try your mistakes again**: the board goes back to each one and you look
+  for something better.
 - **Your rating.** Rated games against the computer give you a personal rating
   (the Glicko system), saved in your browser. It moves quickly over your first
-  games and settles after about ten. Games where you take back a move, use a
-  hint, turn on the evaluation bar, or start from a custom position are
-  unrated.
+  games and settles after about ten.
+- **Rated or practice.** A rated game has no hints or take-backs, and leaving
+  it unfinished counts as a loss. A practice game has both, an optional
+  evaluation bar, and no effect on your rating.
 - **Several players on one device.** Each player has their own name,
   rating and history, settings and saved game. The Players list ranks
   everyone by rating, so a club can share one iPad or laptop. Ratings and
   names stay on that device.
-- **Clocks** with standard time controls: 1|0, 3|2, 5|0, 10|0, 15|10, 30|0.
+- **Clocks** with standard time controls, from 1|0 to 60|30.
+- **Opening names** as you play, from lichess's list.
 - **Review** any earlier move: tap a move in the list, or use the arrow keys.
-- **Evaluation bar** (optional) showing who is ahead.
-- **Hints, take-backs, draw offers, resigning, rematch** (colors swapped).
+- **Draw offers, resigning, rematch** (colors swapped).
 - **Two players on one device**, with an option to turn the board each move.
 - **Start from any position** by pasting a FEN.
 - **Copy the game** as PGN to review it on any chess site.
@@ -42,7 +46,7 @@ grandmaster, or against a friend on the same device. It shares its look with
 Safari, tap Share, then **Add to Home Screen**: it then works like an app,
 offline too.
 
-**As one file:** `dist/parlor-chess.html` (about 11 MB) is the whole game,
+**As one file:** `dist/parlor-chess.html` (about 8 MB) is the whole game,
 engines included. Email it or double-click it. It has been tested in Chrome.
 Phones generally will not run an emailed HTML file, so send phone users the
 link instead.
@@ -59,52 +63,51 @@ so installed copies pick up the change.
 
 ## About the computer's ratings
 
-Every rating shown is approximate, and all of them are on one scale:
-Stockfish's own. Stockfish can aim at a rating between 1320 and 3190
-(levels 6 to 9 use it). Those numbers are calibrated against other engines,
-not people, so how they compare with a school, USCF or chess.com rating
-still has to be checked against real players.
+Every rating is approximate, and all of them are on one scale, Stockfish's
+own. Stockfish can aim at any rating from 1320 to 3190, but those numbers are
+calibrated against other engines, not people. How they compare with a school,
+USCF or chess.com rating still has to be checked against real players.
 
-Below 1320 Stockfish has no setting, so levels 1 and 2 search only a move or
-two ahead and sometimes play a random move.
+**Up to 1550 the computer is Maia.** It picks each move at random, in
+proportion to how likely people are to play it. A "temperature" sets how
+carefully: above 1 it wanders further from its best guesses, below 1 it sticks
+closer to them. These settings were measured by playing 1,650 games against
+each other and against Stockfish, and fitting one rating to each:
 
-**The Maia levels were measured, not taken from their names.** Maia picks
-a move at random in proportion to how likely people at its rating are to
-play it, which gives varied, human games. Played that way against
-Stockfish's settings and against each other (about 600 games in all), the
-networks came out well below their names and closer together:
+| Network | Temperature | Measured | ± |
+|---|---|---|---|
+| Maia 1100 | 3 | 363 | 80 |
+| Maia 1100 | 2 | 611 | 63 |
+| Maia 1100 | 1.5 | 817 | 49 |
+| Maia 1100 | 1.23 | 1090 | 45 |
+| Maia 1100 | 1 | 1209 | 29 |
+| Maia 1500 | 1 | 1300 | 40 |
+| Maia 1900 | 1 | 1425 | 29 |
+| Maia 1900 | 0.7 | 1487 | 39 |
+| Maia 1900 | 0.5 | 1555 | 26 |
 
-| Network | Measured | ± |
-|---|---|---|
-| Maia 1100 | 1205 | 38 |
-| Maia 1300 | 1243 | 33 |
-| Maia 1500 | 1316 | 34 |
-| Maia 1700 | 1413 | 36 |
-| Maia 1900 | 1509 | 48 |
+Maia plays below the rating in its name because it copies people's slips as
+well as their good moves. For a rating between two rows, the temperature is
+set in between, or, between two networks, each move comes from one or the
+other.
 
-So the game uses the 1100, 1500 and 1900 networks for levels 3, 4 and 5,
-labelled 1200, 1300 and 1500, and Stockfish at 1700 and 1900 for levels 6
-and 7. Maia's own lichess bots always play the single likeliest move, which
-is stronger. A later version may use that to reach higher.
+Four ratings that were not used in the measuring were then tried, 80 games
+each. Asked for 700, 950 and 1530, it played at 685, 1031 and 1539 (each ±
+about 40). Asked for 1360 it played at 1466 against Stockfish's 1400, but
+level with 1360 against Maia on either side of it. Every Maia setting did
+better than expected against Stockfish at 1400, so that setting seems a little
+weak for its number.
 
-`tools/level-match.js` plays the computer against itself to check the levels
-are in the right order (it also takes `sf1500` for a Stockfish rating, or
-`maia-1500` for a Maia network):
+`tools/level-match.js` plays any two settings against each other:
 
 ```bash
-node tools/level-match.js 3 4 24
+node tools/level-match.js 1000 1200 40
 ```
 
-Results so far:
-- Level 2 scored 77% against level 1 (30 games).
-- Level 3 (Maia 1100) scored 94% against level 2 (40 games).
-- Levels 3, 4 and 5 are in order through the Maia matches above.
-- Stockfish beat each Maia network at the same nominal rating by 60% to
-  89%, which is what puts Stockfish's 1700 and 1900 above level 5.
-- Level 8 scored 94% against Maia 1900, which is level 5 (36 games).
-
-The order is solid. Each step's size is less certain (about ±40 to ±110
-points), which also limits how exact your personal rating can be.
+It takes ratings, `sf1500` for Stockfish at 1500, or `maia-1500~2` for a
+network at a temperature. (These matches gave Stockfish 0.12 seconds a move
+rather than the game's 0.7. At a limited strength it settles on its move at a
+shallow depth, well within that.)
 
 ## License
 

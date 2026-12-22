@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 /*
- * Plays the computer against itself at two levels, to check that a higher
- * level really beats a lower one. Uses the same engine and level settings as
- * the game.
+ * Plays the computer against itself at two settings, to measure how far
+ * apart they are. Uses the same engines and choices as the game.
  *
- *   node tools/level-match.js <levelA> <levelB> [games=20] [seed=1]
+ *   node tools/level-match.js <A> <B> [games=20] [seed=1]
  *
- * A side can also be "sf1500" (Stockfish aiming at that rating, as the
- * rating-limited levels do) or "maia-1500" (that Maia network; "maia-1500@top"
- * always plays its likeliest move instead of choosing at random), to compare
- * settings that are not levels. Maia levels play their network, picking moves
- * as the game does. Colors alternate every game. Games longer than 300 half-moves count as
- * draws. Prints the score from levelB's side.
+ * A side is a rating ("1000", played exactly as the game would), or one
+ * setting on its own: "sf1500" (Stockfish aiming at 1500), "maia-1500" (that
+ * network), "maia-1500~2" (at temperature 2: above 1 is more careless, below
+ * 1 more careful), "maia-1500@top" (always its likeliest move). Colors
+ * alternate every game. Games longer than 300 half-moves count as draws.
+ * Prints the score from B's side.
  */
 'use strict';
 const path = require('path');
@@ -23,22 +22,20 @@ require('../vendor/chess.js/chess.js');
 const { Chess } = global.window.ChessJS;
 delete global.window;
 const fs = require('fs');
-const { EngineClient, levelById, LEVELS } = require('../js/engine.js');
+const { EngineClient, maiaMix } = require('../js/engine.js');
 const Maia = require('../js/maia.js');
 
-/** A level number, or "sfNNNN" / "maia-NNNN" for a setting outside the levels. */
+/** A rating, as the game would play it, or "sfNNNN" / "maia-NNNN" for one exact setting. */
 function sideFor(arg) {
   let m = /^sf(\d{4})$/.exec(arg);
+  if (m) return { name: `Stockfish ${m[1]}`, rating: +m[1] };
+  m = /^(maia-\d{4})(@top)?(?:~([\d.]+))?$/.exec(arg);
   if (m) {
-    const id = 10000 + +m[1];
-    if (!LEVELS.some((l) => l.id === id)) LEVELS.push({ id, est: +m[1], name: `Stockfish ${m[1]}`, rating: m[1], elo: +m[1] });
-    return levelById(id);
+    return { name: `Maia ${m[1].slice(5)}${m[2] ? ' (likeliest move)' : ''}${m[3] ? ` at temperature ${m[3]}` : ''}`,
+      mix: [{ net: m[1], temp: +(m[3] || 1), share: 1 }], top: !!m[2] };
   }
-  m = /^(maia-\d{4})(@top)?$/.exec(arg);
-  if (m) return { id: arg, name: `Maia ${m[1].slice(5)}${m[2] ? ' (likeliest move)' : ''}`, maia: m[1], top: !!m[2] };
-  const L = levelById(+arg);
-  if (L.id !== +arg) throw new Error('no such level: ' + arg);
-  return L;
+  if (!/^\d+$/.test(arg)) throw new Error('not a rating or a setting: ' + arg);
+  return { name: `The computer at ${arg}`, rating: +arg, mix: maiaMix(+arg) };
 }
 const nets = {};
 function maiaNet(name) {
@@ -95,14 +92,16 @@ async function main() {
       const useB = whiteToMove === bIsWhite;
       const side = useB ? B : A;
       let m;
-      if (side.maia) {
+      if (side.mix) {
         const c = new Chess(); const fens = [c.fen()];
         for (const h of chess.history()) { c.move(h); fens.push(c.fen()); }
-        const legal = chess.moves({ verbose: true });
-        const out = maiaNet(side.maia).forward(Maia.encode(fens));
-        const probs = Maia.moveProbabilities(out, legal, chess.turn());
-        m = (side.top ? probs.reduce((x, y) => (y.p > x.p ? y : x)) : Maia.pickMove(probs, rng)).move;
-      } else m = await (useB ? engB : engA).bestMove(chess.fen(), side.id);
+        const legal = chess.moves({ verbose: true }), set = Maia.chooseSetting(side.mix, rng);
+        const probs = Maia.moveProbabilities(maiaNet(set.net).forward(Maia.encode(fens)), legal, chess.turn(), set.temp);
+        m = (side.top ? probs.reduce((x, y) => (y.p > x.p ? y : x)) : Maia.pickMove(probs, rng, Maia.floorFor(set.temp))).move;
+      } else {
+        m = await (useB ? engB : engA).bestMove(chess.fen(), side.rating,
+          { start: new Chess().fen(), moves: chess.history({ verbose: true }).map((h) => h.from + h.to + (h.promotion || '')) });
+      }
       chess.move(m);
     }
     let r = 0.5;

@@ -7,6 +7,7 @@
 | Leela Chess Zero's move list and policy map, and its method of describing a position to the network (reimplemented in `js/maia.js`) | `js/maia-tables.js`, `js/maia.js` | The LCZero authors | GPL-3.0 |
 | chess.js 1.4.0 | `vendor/chess.js/chess.js` | Jeff Hlywa and contributors | BSD-2-Clause (`vendor/chess.js/LICENSE`) |
 | "cburnett" chess pieces, as distributed by [Lichess](https://github.com/lichess-org/lila) | `js/pieces.js` | Colin M.L. Burnett | GPL-2.0-or-later |
+| Opening names from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) | `js/openings.js` | The Lichess authors | CC0 (public domain) |
 | Inter (variable, latin subset) | `fonts/inter-var.woff2` | Rasmus Andersson | SIL Open Font License 1.1 |
 | Playfair Display (variable, latin subset) | `fonts/playfair-var.woff2` | Claus Eggers Sørensen | SIL Open Font License 1.1 |
 

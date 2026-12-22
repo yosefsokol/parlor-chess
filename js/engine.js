@@ -1,52 +1,99 @@
-/* Parlor Chess: the computer levels, and the Stockfish engine.
+/* Parlor Chess: who the computer plays as at a chosen rating, and the
+   Stockfish engine.
 
-   Levels 3 to 5 are played by Maia (js/maia.js), networks trained on lichess
-   games to choose the moves people of a given rating choose. Their ratings
-   here were measured by playing them against Stockfish's rating-limited
-   settings (tools/level-match.js; see the README): Maia plays below the
-   rating it was trained on, so its levels show the measured number.
-   Stockfish plays the rest. It can aim at a rating between 1320 and 3190 on its own
-   (UCI_Elo), but those numbers are calibrated against other engines, not
-   against people, so the ratings below are rough guides. Stockfish has no
-   setting below 1320, so the two easiest levels search only a move or two
-   ahead at its lowest skill, and sometimes play a random legal move instead.
-   A Maia level also names a Stockfish rating to fall back on if its network
-   cannot be loaded. "est" is the number the personal rating (js/rating.js)
-   uses for each level. */
+   You can ask for any rating from 400 up. Two engines cover the range:
+
+   - Up to HUMAN_TOP, Maia (js/maia.js): networks trained on lichess games to
+     choose the moves people choose. How carefully it chooses is set by a
+     "temperature": above 1 it wanders further from its best guesses, below 1
+     it sticks closer to them. ANCHORS lists settings whose strength was
+     measured (tools/level-match.js; see the README). Between two anchors with
+     the same network, the temperature is set in between. Between two
+     networks, each move comes from one or the other at random, in proportion.
+   - Above that, Stockfish, which can aim at any rating from 1320 to 3190
+     itself (UCI_Elo), and at the top plays without a limit.
+
+   Every number is on Stockfish's scale, which is calibrated against other
+   engines, not people, so they are rough guides. */
 'use strict';
 (function (root) {
-  const LEVELS = [
-    { id: 1, est: 400,  name: 'Newcomer',      rating: '≈ 400',  random: 0.55, depth: 1 },
-    { id: 2, est: 700,  name: 'Beginner',      rating: '≈ 700',  random: 0.30, depth: 2 },
-    { id: 3, est: 1200, name: 'Casual',        rating: '≈ 1200', maia: 'maia-1100', elo: 1320 },
-    { id: 4, est: 1300, name: 'Improving',     rating: '≈ 1300', maia: 'maia-1500', elo: 1350 },
-    { id: 5, est: 1500, name: 'Club player',   rating: '≈ 1500', maia: 'maia-1900', elo: 1500 },
-    { id: 6, est: 1700, name: 'Strong club',   rating: '≈ 1700', elo: 1700 },
-    { id: 7, est: 1900, name: 'Tournament',    rating: '≈ 1900', elo: 1900 },
-    { id: 8, est: 2200, name: 'Expert',        rating: '≈ 2200', elo: 2200 },
-    { id: 9, est: 2500, name: 'Master',        rating: '≈ 2500', elo: 2500 },
-    { id: 10, est: 3200, name: 'Full strength', rating: '3000+' },
+  const ANCHORS = [
+    { r: 360, net: 'maia-1100', temp: 3 },
+    { r: 610, net: 'maia-1100', temp: 2 },
+    { r: 815, net: 'maia-1100', temp: 1.5 },
+    { r: 1090, net: 'maia-1100', temp: 1.23 },
+    { r: 1210, net: 'maia-1100', temp: 1 },
+    { r: 1300, net: 'maia-1500', temp: 1 },
+    { r: 1425, net: 'maia-1900', temp: 1 },
+    { r: 1490, net: 'maia-1900', temp: 0.7 },
+    { r: 1550, net: 'maia-1900', temp: 0.5 },
   ];
-  const DEFAULT_LEVEL = 4;
-  const ELO_MOVETIME = 700;   // ms per move for the rating-limited levels
+  const HUMAN_TOP = ANCHORS[ANCHORS.length - 1].r;
+  const MIN_RATING = 400, MAX_RATING = 3200; // the top of the range is full strength
+  const DEFAULT_RATING = 1200;
+  const SF_MIN = 1320, SF_MAX = 3190;        // the range of Stockfish's own setting
+  const ELO_MOVETIME = 700;   // ms per move for the rating-limited settings
   const MAX_MOVETIME = 1500;  // ms per move at full strength
   const HINT_MOVETIME = 1000;
 
-  function levelById(id) {
-    return LEVELS.find(l => l.id === +id) || LEVELS.find(l => l.id === DEFAULT_LEVEL);
+  // The ten fixed levels of earlier versions, for saved games and settings.
+  const OLD_LEVELS = { 1: 400, 2: 700, 3: 1200, 4: 1300, 5: 1500, 6: 1700, 7: 1900, 8: 2200, 9: 2500, 10: 3200 };
+
+  const BANDS = [ // up to this rating, this name
+    [549, 'Newcomer', 'Still learning how the pieces move. Leaves pieces hanging.'],
+    [849, 'Beginner', 'Knows the rules but misses simple threats.'],
+    [1149, 'Novice', 'Has a plan, and forgets to check for captures.'],
+    [1299, 'Casual', 'Plays sensible moves and still slips now and then.'],
+    [1449, 'Improving', 'Knows some openings. Punishes loose pieces.'],
+    [1649, 'Club player', 'A solid school team board.'],
+    [1849, 'Strong club', 'Sharp at tactics. Few free gifts.'],
+    [2099, 'Tournament', 'You will need a plan and no blunders.'],
+    [2399, 'Expert', 'Very hard to trick.'],
+    [2699, 'Master', 'A draw here is something to be proud of.'],
+    [MAX_RATING - 1, 'Grandmaster', 'Good luck.'],
+    [Infinity, 'Full strength', 'Stockfish with no limit, stronger than any human.'],
+  ];
+
+  function clampRating(r) {
+    r = Math.round(+r);
+    return Number.isFinite(r) ? Math.min(MAX_RATING, Math.max(MIN_RATING, r)) : DEFAULT_RATING;
+  }
+  const ratingOfLevel = (level) => OLD_LEVELS[level] || DEFAULT_RATING;
+
+  /** Everything the game shows about the computer at this rating. */
+  function opponentFor(rating) {
+    const r = clampRating(rating);
+    const [, name, about] = BANDS.find(([top]) => r <= top);
+    const human = r <= HUMAN_TOP;
+    return { rating: r, name, about, human, label: r >= MAX_RATING ? '3200+' : `≈ ${r}`,
+      style: human ? 'Plays in a human style' : 'Played by Stockfish' };
   }
 
-  /** The UCI commands that set up one search at a level. */
-  function planFor(id) {
-    const L = levelById(id);
-    if (L.depth) return {
-      random: L.random,
+  /** The Maia settings for a rating, [{ net, temp, share }], or null above Maia's range. */
+  function maiaMix(rating) {
+    const r = clampRating(rating);
+    if (r > HUMAN_TOP) return null;
+    if (r <= ANCHORS[0].r) return [Object.assign({ share: 1 }, ANCHORS[0])];
+    const i = ANCHORS.findIndex((a) => a.r >= r), hi = ANCHORS[i], lo = ANCHORS[i - 1];
+    const share = (r - lo.r) / (hi.r - lo.r);
+    if (lo.net === hi.net) return [{ net: lo.net, temp: lo.temp * Math.pow(hi.temp / lo.temp, share), share: 1 }];
+    return [Object.assign({ share: 1 - share }, lo), Object.assign({ share }, hi)].filter((x) => x.share > 0);
+  }
+
+  /** The UCI commands that set up one Stockfish search at a rating. Below
+      Stockfish's range (used only if Maia cannot load) it searches a move or
+      two ahead and sometimes plays a random legal move. */
+  function planFor(rating) {
+    const r = clampRating(rating);
+    if (r < 1100) return {
+      random: r < 550 ? 0.55 : r < 850 ? 0.30 : 0.12,
       setup: ['setoption name UCI_LimitStrength value false', 'setoption name Skill Level value 0'],
-      go: `go depth ${L.depth}`,
+      go: `go depth ${r < 550 ? 1 : r < 850 ? 2 : 4}`,
     };
-    if (L.elo) return {
+    if (r < MAX_RATING) return {
       random: 0,
-      setup: ['setoption name Skill Level value 20', 'setoption name UCI_LimitStrength value true', `setoption name UCI_Elo value ${L.elo}`],
+      setup: ['setoption name Skill Level value 20', 'setoption name UCI_LimitStrength value true',
+        `setoption name UCI_Elo value ${Math.min(SF_MAX, Math.max(SF_MIN, r))}`],
       go: `go movetime ${ELO_MOVETIME}`,
     };
     return {
@@ -115,9 +162,12 @@
     }
 
     /** Best move for the side to move, as {from, to, promotion}, or null if
-        cancelled. opts.maxMs caps the thinking time (used when clocks run). */
-    bestMove(fen, levelId, opts = {}) {
-      const plan = Object.assign({}, planFor(levelId));
+        cancelled. opts.maxMs caps the thinking time (used when clocks run).
+        opts.start and opts.moves (a FEN and UCI moves) give the game so far,
+        so the engine can see repetitions. */
+    bestMove(fen, rating, opts = {}) {
+      const plan = Object.assign({}, planFor(rating));
+      if (opts.start) plan.position = `position fen ${opts.start}${opts.moves && opts.moves.length ? ' moves ' + opts.moves.join(' ') : ''}`;
       const m = plan.go.match(/^go movetime (\d+)$/);
       if (m && opts.maxMs) plan.go = `go movetime ${Math.max(100, Math.min(+m[1], Math.round(opts.maxMs)))}`;
       return this._search(fen, plan);
@@ -129,6 +179,13 @@
         { mate } in moves, from the side to move's point of view. */
     evaluate(fen, ms = 350) {
       return this._search(fen, Object.assign({}, HINT_PLAN, { go: `go movetime ${ms}`, wantScore: true }));
+    }
+
+    /** For going over a finished game: the score, as evaluate() gives it, and
+        the best move, { cp | mate, best: 'e2e4' }. A fixed depth, not a fixed
+        time, so a slow device judges the same as a fast one. */
+    analyze(fen, depth = 14) {
+      return this._search(fen, Object.assign({}, HINT_PLAN, { go: `go depth ${depth} movetime 4000`, wantScore: true, wantBest: true }));
     }
 
     /** Abandon any search in progress (new game, takeback). Its promise resolves null. */
@@ -160,7 +217,7 @@
           }
         }
         for (const c of plan.setup) this._send(c);
-        this._send(`position fen ${fen}`);
+        this._send(plan.position || `position fen ${fen}`);
         let score = null;
         const scoreFn = (l) => {
           const m = l.startsWith('info') && !/ (lower|upper)bound/.test(l) && l.match(/ score (cp|mate) (-?\d+)/);
@@ -176,8 +233,8 @@
           this.listeners = this.listeners.filter(x => x !== scoreFn);
         }
         if (gen !== this.generation) return null;
-        if (plan.wantScore) return score;
         const uci = line.split(/\s+/)[1];
+        if (plan.wantScore) return score && plan.wantBest ? Object.assign({ best: uci === '(none)' ? null : uci }, score) : score;
         if (!uci || uci === '(none)') return null;
         return { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined };
       });
@@ -200,7 +257,7 @@
     return new Worker('vendor/stockfish/stockfish-19-lite-single.js');
   }
 
-  const API = { LEVELS, DEFAULT_LEVEL, levelById, planFor, EngineClient, createBrowserWorker };
+  const API = { ANCHORS, HUMAN_TOP, MIN_RATING, MAX_RATING, DEFAULT_RATING, clampRating, ratingOfLevel, opponentFor, maiaMix, planFor, EngineClient, createBrowserWorker };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.ChessEngine = API;
 })(typeof window !== 'undefined' ? window : globalThis);

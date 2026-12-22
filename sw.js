@@ -8,7 +8,7 @@
  */
 'use strict';
 
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const CACHE_NAME = `parlor-chess-${CACHE_VERSION}`;
 
 const PRECACHE = [
@@ -19,6 +19,8 @@ const PRECACHE = [
   './js/pieces.js',
   './js/engine.js',
   './js/rating.js',
+  './js/analysis.js',
+  './js/openings.js',
   './js/sound.js',
   './js/ui.js',
   './js/maia-tables.js',
@@ -37,8 +39,10 @@ const PRECACHE = [
 ];
 
 self.addEventListener('install', (event) => {
+  // cache: 'reload' skips the browser's own cache, which could otherwise mix
+  // files from the last version into this one.
   // No skipWaiting: a new version takes over at the next launch, never mid-game.
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE)));
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (event) => {

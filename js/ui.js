@@ -35,6 +35,7 @@
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const icon = (name) => `<svg class="ic" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
   function load(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
   function store(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; } }
@@ -44,10 +45,11 @@
   // Settings saved for the whole device: sound on or off, and the starting
   // settings for a new player. Each player keeps their own copy of the rest.
   const DEFAULT_PREFS = {
-    mode: 'computer', level: CE.DEFAULT_LEVEL, color: 'w', theme: 'walnut', muted: false,
+    mode: 'computer', opp: CE.DEFAULT_RATING, kind: 'rated', color: 'w', theme: 'walnut', muted: false,
     clock: 'none', evalBar: false, dots: true, autoFlip: false, fen: '',
   };
   const devicePrefs = Object.assign({}, DEFAULT_PREFS, load(PREFS_KEY) || {});
+  if (devicePrefs.level && !(load(PREFS_KEY) || {}).opp) devicePrefs.opp = CE.ratingOfLevel(devicePrefs.level);
   SFX.setMuted(!!devicePrefs.muted);
 
   /* ================= PLAYERS ================= */
@@ -85,7 +87,14 @@
   const me = () => playerById(roster.current);
   function saveRoster() { store(PLAYERS_KEY, roster); }
   let prefs = playerPrefs(me());
-  function playerPrefs(p) { const o = Object.assign({}, DEFAULT_PREFS, p.prefs); o.muted = !!devicePrefs.muted; return o; }
+  function playerPrefs(p) {
+    const o = Object.assign({}, DEFAULT_PREFS, p.prefs);
+    if (!(p.prefs && p.prefs.opp) && o.level) o.opp = CE.ratingOfLevel(o.level); // settings from when there were ten levels
+    delete o.level;
+    o.opp = CE.clampRating(o.opp);
+    o.muted = !!devicePrefs.muted;
+    return o;
+  }
   function savePrefs() {
     const own = Object.assign({}, prefs); delete own.muted;
     me().prefs = own;
@@ -114,15 +123,17 @@
   let freshCapture = null;  // { ply, color, type, t }: a capture just made, so its icon can pop in
   let movesShown = 0;       // moves in the list at the last redraw
   let lastStatus = '';
+  let drill = null;         // trying again at a mistake: see "MISTAKES TO TRY AGAIN"
 
   /* ================= YOUR RATING ================= */
+  // A rated game has no hints, take-backs or evaluation bar, and leaving it
+  // unfinished counts as a loss. Otherwise a player could dodge every defeat,
+  // and the players' list would mean little.
   /** Why the current game will not count, or null if it is rated. */
   function unratedReason(g = game) {
     if (g.mode !== 'computer') return 'two-player games are not rated';
     if (g.startFen !== START_FEN) return 'it started from a custom position';
-    if (g.opts.evalBar) return 'the evaluation bar is on';
-    if (g.assisted && g.assisted.hint) return 'you used a hint';
-    if (g.assisted && g.assisted.takeback) return 'you took back a move';
+    if (g.kind !== 'rated') return 'this was a practice game';
     return null;
   }
   function recordRating() {
@@ -134,14 +145,30 @@
     if (myMoves === 0) { game.ratingNote = { unrated: 'the game ended before your first move' }; return; }
     const r = game.result;
     const score = !r.winner ? 0.5 : r.winner === game.human ? 1 : 0;
-    const L = CE.levelById(game.level);
     const player = playerById(game.playerId);
     if (!player) { game.ratingNote = { unrated: 'that player was removed' }; return; }
     const before = player.rating.r;
-    player.rating = Rating.update(player.rating, L.est, score, { level: L.id, levelName: L.name, color: game.human, reason: r.reason });
-    saveRoster();
+    rate(player, game.opp, score, game.human, r.reason);
     game.ratingNote = { before: Math.round(before), after: Math.round(player.rating.r), provisional: Rating.isProvisional(player.rating), name: player.name };
   }
+  function rate(player, opp, score, color, reason) {
+    player.rating = Rating.update(player.rating, opp, score, { levelName: CE.opponentFor(opp).name, color, reason });
+    saveRoster();
+  }
+  /** A saved game, read into today's form (older saves had levels and could turn unrated midway). */
+  function readSave(data) {
+    if (!data || !Array.isArray(data.moves) || data.result) return null;
+    const assisted = data.assisted && (data.assisted.hint || data.assisted.takeback);
+    const d = Object.assign({}, data);
+    d.opp = CE.clampRating(data.opp || CE.ratingOfLevel(data.level));
+    d.kind = data.kind || (assisted || (data.opts && data.opts.evalBar) ? 'practice' : 'rated');
+    d.startFen = data.startFen || START_FEN;
+    const first = d.startFen.split(' ')[1];
+    const mine = d.moves.filter((_, i) => (i % 2 === 0) === (first === (data.human || 'w'))).length;
+    d.countsIfLeft = mine > 0 && !unratedReason(d);
+    return d;
+  }
+
   function ratingText(rt) {
     return rt.games ? `${Math.round(rt.r)}${Rating.isProvisional(rt) ? '?' : ''}` : '–';
   }
@@ -161,7 +188,7 @@
       ${avatarHTML(p, 'big')}
       <div class="rc-main"><div class="rc-label">Playing as</div><div class="rc-name">${esc(p.name)}</div>${value}</div>
       <div class="rc-buttons">
-        <button class="btn btn-ghost" id="players-btn" title="Switch, add or rename players">👥 Players</button>
+        <button class="btn btn-ghost" id="players-btn" title="Switch, add or rename players">${icon('people')} Players</button>
         ${n ? '<button class="btn btn-ghost" id="rating-hist-btn">History</button>' : ''}
       </div></div>`;
     $('players-btn').addEventListener('click', () => { SFX.click(); showPlayers(); });
@@ -180,7 +207,7 @@
         <span class="rr-name">${esc(p.name)}<i>${p.rating.games ? `${p.rating.games} game${p.rating.games === 1 ? '' : 's'}` : 'no games yet'}</i></span>
         <span class="rr-rating">${ratingText(p.rating)}</span>
         ${cur ? '<span class="rr-tag">Playing</span>' : `<button class="btn btn-primary rr-play" data-play="${p.id}">Play</button>`}
-        <button class="icon-btn rr-edit" data-edit="${p.id}" title="Rename or remove ${esc(p.name)}" aria-label="Rename or remove ${esc(p.name)}">✎</button>
+        <button class="icon-btn rr-edit" data-edit="${p.id}" title="Rename or remove ${esc(p.name)}" aria-label="Rename or remove ${esc(p.name)}">${icon('pencil')}</button>
       </li>`;
     }).join('');
     openModal(`
@@ -337,39 +364,32 @@
     return fens;
   }
 
-  /** A move from Maia, or null if the level is not a Maia level (or Maia is unavailable). */
-  async function maiaMove(L) {
-    if (!L.maia || maiaBroken) return null;
+  /** A move from Maia, or null if this rating is above its range (or it is unavailable). */
+  async function maiaMove(opp) {
+    const mix = CE.maiaMix(opp);
+    if (!mix || maiaBroken) return null;
     try {
-      const probs = await maia.probabilities(L.maia, gameFens(), game.chess.moves({ verbose: true }));
-      const m = Maia.pickMove(probs).move;
+      const m = await maia.play(mix, gameFens(), game.chess.moves({ verbose: true }));
       return { from: m.from, to: m.to, promotion: m.promotion };
     } catch (e) {
       maiaBroken = true;
       console.warn('Maia unavailable:', e && e.message);
-      toast('The human-style opponent could not load here, so Stockfish is playing this level instead.');
+      toast('The human-style opponent could not load here, so Stockfish is playing instead.');
       return null;
     }
   }
 
   /* ================= SETUP SCREEN ================= */
-  const SEGS = { 'seg-mode': 'mode', 'seg-color': 'color', 'seg-theme': 'theme', 'seg-clock': 'clock' };
-  const BLURBS = {
-    1: 'Still learning how the pieces move. Leaves pieces hanging.',
-    2: 'Knows the rules but misses simple threats.',
-    3: 'Human style. Learned from the games of 1100-rated players online.',
-    4: 'Human style. Learned from the games of 1500-rated players online.',
-    5: 'Human style. Learned from the games of 1900-rated players online.',
-    6: 'Stockfish held to club strength. Sharp at tactics.',
-    7: 'Stockfish at tournament strength. Few gifts.',
-    8: 'Stockfish at expert strength. Very hard to trick.',
-    9: 'Stockfish at master strength. A draw is something to be proud of.',
-    10: 'Stockfish at full power, stronger than any human.',
-  };
+  const SEGS = { 'seg-mode': 'mode', 'seg-color': 'color', 'seg-kind': 'kind', 'seg-theme': 'theme', 'seg-clock': 'clock' };
+  $('human-top').textContent = CE.HUMAN_TOP;
 
   function renderSetup() {
     for (const [id, key] of Object.entries(SEGS)) {
-      for (const b of $(id).querySelectorAll('button')) b.classList.toggle('on', b.dataset.v === prefs[key]);
+      for (const b of $(id).querySelectorAll('button')) {
+        const on = b.dataset.v === prefs[key];
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', on);
+      }
     }
     const computerBtn = document.querySelector('#seg-mode button[data-v="computer"]');
     computerBtn.disabled = engineOk === false;
@@ -378,28 +398,37 @@
       note.textContent = 'This browser would not start the computer opponent. You can still play a friend on this device. Opening the game from its website link usually fixes this.';
       note.classList.remove('hidden');
     } else note.classList.add('hidden');
-    const isComputer = prefs.mode === 'computer';
+    const isComputer = prefs.mode === 'computer' && engineOk !== false;
     $('level-field').classList.toggle('hidden', !isComputer && engineOk !== false);
     $('color-field').classList.toggle('hidden', !isComputer);
+    $('kind-field').classList.toggle('hidden', !isComputer);
     $('autoflip-row').classList.toggle('hidden', isComputer);
-    $('level').value = prefs.level;
-    $('level').disabled = engineOk === false;
-    const L = CE.levelById(prefs.level);
-    $('level-readout').innerHTML = `${esc(L.name)} <i>${esc(L.rating)}</i>`;
-    $('level-blurb').textContent = BLURBS[L.id] || '';
-    for (const t of $('level-ticks').children) {
-      t.classList.toggle('on', +t.dataset.v === L.id);
-      t.classList.toggle('below', +t.dataset.v < L.id);
-    }
+    // the computer's rating
+    const O = CE.opponentFor(prefs.opp);
+    $('opp').value = O.rating;
+    $('opp').disabled = $('opp-num').disabled = engineOk === false;
+    $('opp').style.setProperty('--fill', (O.rating - CE.MIN_RATING) / (CE.MAX_RATING - CE.MIN_RATING));
+    if (document.activeElement !== $('opp-num')) $('opp-num').value = O.rating;
+    $('level-readout').textContent = O.name;
+    $('level-blurb').innerHTML = `${esc(O.about)} <i>${esc(O.style)}.</i>`;
+    const mine = me().rating, same = Math.round(mine.r) === O.rating;
+    $('match-btn').classList.toggle('hidden', !mine.games || same);
+    $('match-btn').lastElementChild.textContent = `Match mine, ${Math.round(mine.r)}`;
+    // rated or practice
+    const custom = !!prefs.fen, rated = isComputer && prefs.kind === 'rated' && !custom;
+    $('kind-help').textContent = prefs.kind === 'rated'
+      ? 'Counts toward your rating. No hints or take-backs, and leaving early is a loss.'
+      : 'Hints and take-backs allowed. Your rating stays the same.';
+    $('eval-row').classList.toggle('hidden', rated);
     $('opt-eval').checked = !!prefs.evalBar;
     $('opt-dots').checked = !!prefs.dots;
     $('opt-autoflip').checked = !!prefs.autoFlip;
     if (document.activeElement !== $('opt-fen')) $('opt-fen').value = prefs.fen || '';
     renderResume();
     renderRatingCard();
-    const why = unratedReason({ mode: isComputer && engineOk !== false ? 'computer' : 'friend',
-      startFen: prefs.fen ? 'custom' : START_FEN, opts: { evalBar: !!prefs.evalBar } });
-    $('rated-note').innerHTML = why ? `Unrated game: ${esc(why)}.` : '<b>Rated game.</b> Hints and take-backs make it unrated.';
+    $('rated-note').innerHTML = !isComputer ? 'Two players, one device. Not rated.'
+      : custom ? 'Not rated, because it starts from a custom position.'
+      : rated ? `<b>Rated</b> against ${esc(O.name)}, ${esc(O.label)}` : `Practice against ${esc(O.name)}, ${esc(O.label)}`;
   }
 
   for (const [id, key] of Object.entries(SEGS)) {
@@ -412,12 +441,17 @@
       renderSetup();
     });
   }
-  $('level').addEventListener('input', (e) => { prefs.level = +e.target.value; savePrefs(); renderSetup(); });
-  $('level-ticks').addEventListener('click', (e) => {
-    const t = e.target.closest('span[data-v]');
-    if (!t || engineOk === false) return;
-    prefs.level = +t.dataset.v; savePrefs(); SFX.click(); renderSetup();
+  function setOpponent(r) { prefs.opp = CE.clampRating(r); savePrefs(); renderSetup(); }
+  $('opp').addEventListener('input', (e) => setOpponent(e.target.value));
+  // Typing: follow along once the number is in range, tidy it up on leaving the box.
+  $('opp-num').addEventListener('input', (e) => {
+    const r = +e.target.value;
+    if (r >= CE.MIN_RATING && r <= CE.MAX_RATING) setOpponent(r);
   });
+  $('opp-num').addEventListener('change', (e) => { if (e.target.value !== '') setOpponent(e.target.value); e.target.value = prefs.opp; });
+  $('opp-num').addEventListener('focus', (e) => e.target.select());
+  $('opp-num').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+  $('match-btn').addEventListener('click', () => { SFX.click(); setOpponent(me().rating.r); });
   for (const [id, key] of [['opt-eval', 'evalBar'], ['opt-dots', 'dots'], ['opt-autoflip', 'autoFlip']]) {
     $(id).addEventListener('change', (e) => { prefs[key] = e.target.checked; savePrefs(); renderSetup(); });
   }
@@ -432,6 +466,11 @@
 
   $('start-btn').addEventListener('click', () => {
     SFX.click();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // a rating still being typed
+    const saved = readSave(load(saveKeyFor(roster.current)));
+    if (saved && saved.moves.length) leaveSaved(saved, startFromSettings); else startFromSettings();
+  });
+  function startFromSettings() {
     let startFen = START_FEN;
     if (prefs.fen) {
       try { startFen = new Chess(prefs.fen).fen(); }
@@ -446,34 +485,64 @@
     const human = mode === 'computer' ? (prefs.color === 'r' ? (Math.random() < 0.5 ? 'w' : 'b') : prefs.color) : 'w';
     const clock = parseClock(prefs.clock);
     startGame({
-      mode, level: prefs.level, human, orientation: mode === 'friend' && prefs.autoFlip ? startFen.split(' ')[1] : human,
+      mode, opp: prefs.opp, kind: prefs.kind, human, orientation: mode === 'friend' && prefs.autoFlip ? startFen.split(' ')[1] : human,
       theme: prefs.theme, startFen, moves: [],
       clock: clock ? { base: clock.base, inc: clock.inc, w: clock.base, b: clock.base } : null,
       opts: { evalBar: !!prefs.evalBar, dots: !!prefs.dots, autoFlip: !!prefs.autoFlip },
     });
-  });
+  }
+
+  /** Ask before a game in progress is given up. A rated one is scored as a loss. */
+  function leaveSaved(saved, then) {
+    const p = me();
+    openModal(`<h2>You have a game in progress</h2>
+      <div class="sub">${saved.countsIfLeft ? 'It is rated, so giving it up counts as a loss.' : 'It is not rated. Giving it up deletes it.'}</div>
+      <div class="modal-buttons">
+        <button class="btn btn-ghost" id="m-give">Give it up</button>
+        <button class="btn btn-primary" id="m-back">Go back to it</button>
+      </div><button class="link-btn" id="m-cancel">Cancel</button>`);
+    $('m-cancel').addEventListener('click', closeModal);
+    $('m-back').addEventListener('click', () => { SFX.click(); startGame(saved); });
+    $('m-give').addEventListener('click', () => {
+      SFX.click();
+      drop(saveKeyFor(p.id));
+      if (saved.countsIfLeft) {
+        const before = Math.round(p.rating.r);
+        rate(p, saved.opp, 0, saved.human, 'left');
+        toast(`Counted as a loss. ${possessive(p.name)} rating: ${before} → ${Math.round(p.rating.r)}.`);
+      }
+      closeModal();
+      renderSetup();
+      if (then) then();
+    });
+  }
 
   function renderResume() {
     const slot = $('resume-slot');
-    const data = load(saveKeyFor(roster.current));
-    if (!data || !Array.isArray(data.moves) || data.result) { slot.innerHTML = ''; return; }
-    const who = data.mode === 'computer' ? `vs Computer · ${CE.levelById(data.level).name}` : 'vs a friend';
+    const data = readSave(load(saveKeyFor(roster.current)));
+    if (!data) { slot.innerHTML = ''; return; }
+    const O = CE.opponentFor(data.opp);
+    const who = data.mode === 'computer' ? `${O.name}, ${O.label}${data.countsIfLeft ? ' · Rated' : ''}` : 'With a friend';
     const n = Math.ceil(data.moves.length / 2);
     slot.innerHTML = `
       <div class="resume-card">
         <div class="resume-info">
-          <div class="resume-title">▶ Game in progress</div>
+          <div class="resume-title">Game in progress</div>
           <div class="resume-sub">${esc(who)} · ${n ? `move ${n}` : 'not started'}</div>
         </div>
         <button class="btn btn-primary" id="resume-btn">Resume</button>
-        <button class="icon-btn" id="discard-btn" title="Delete saved game">✕</button>
+        <button class="icon-btn" id="discard-btn" title="Give up this game" aria-label="Give up this game">${icon('x')}</button>
       </div>`;
     $('resume-btn').addEventListener('click', () => { SFX.click(); startGame(data); });
-    $('discard-btn').addEventListener('click', () => { drop(saveKeyFor(roster.current)); renderResume(); });
+    $('discard-btn').addEventListener('click', () => {
+      if (data.moves.length) leaveSaved(data); else { drop(saveKeyFor(roster.current)); renderResume(); }
+    });
   }
 
   /* ================= GAME LIFECYCLE ================= */
   function startGame(cfg) {
+    drill = null;
+    engine.cancel();
     let chess;
     try { chess = new Chess(cfg.startFen || START_FEN); } catch (e) { chess = new Chess(); }
     for (const uci of cfg.moves || []) {
@@ -484,7 +553,8 @@
       chess,
       startFen: cfg.startFen || START_FEN,
       mode: cfg.mode === 'computer' && engineOk !== false ? 'computer' : 'friend',
-      level: cfg.level || CE.DEFAULT_LEVEL,
+      opp: CE.clampRating(cfg.opp || CE.ratingOfLevel(cfg.level)),
+      kind: cfg.kind || (cfg.assisted || opts.evalBar ? 'practice' : 'rated'),
       human: cfg.human || 'w',
       orientation: cfg.orientation || cfg.human || 'w',
       theme: cfg.theme || 'walnut',
@@ -492,10 +562,13 @@
       opts,
       result: null,
       evalScore: null,
-      assisted: Object.assign({ hint: false, takeback: false }, cfg.assisted || {}),
       ratingDone: false,
       playerId: roster.current,
+      analysis: null,       // see runAnalysis
+      drawAsked: -99,       // the ply of the last draw offer to the computer
     };
+    if (unratedReason()) game.kind = 'practice';
+    else opts.evalBar = false;
     selected = null; targets = []; hint = null; thinking = false; viewPly = null;
     clockSince = Date.now();
     closeModal();
@@ -510,8 +583,7 @@
     buildSquares();
     syncPieces(true);
     engine.newGame();
-    const LV = CE.levelById(game.level);
-    if (game.mode === 'computer' && LV.maia && !maiaBroken) maia.ensure(LV.maia).catch(() => {}); // load it while the pieces are set out
+    if (game.mode === 'computer' && !maiaBroken) for (const m of CE.maiaMix(game.opp) || []) maia.ensure(m.net).catch(() => {}); // load while the pieces are set out
     game.result = checkResult();
     game.ratingDone = !!game.result; // a finished position loaded from a save is not rated again
     save();
@@ -524,20 +596,20 @@
     if (!game) return;
     if (game.result) { recordRating(); drop(saveKeyFor(game.playerId)); return; }
     store(saveKeyFor(game.playerId), {
-      v: 2, mode: game.mode, level: game.level, human: game.human,
+      v: 3, mode: game.mode, opp: game.opp, kind: game.kind, human: game.human,
       orientation: game.orientation, theme: game.theme, startFen: game.startFen,
       moves: game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || '')),
       clock: game.clock ? { base: game.clock.base, inc: game.clock.inc, w: liveClock('w'), b: liveClock('b') } : null,
       opts: game.opts,
-      assisted: game.assisted,
     });
   }
 
   function toSetup() {
     cancelThinking();
+    engine.cancel();
     closeModal();
     if (game && !game.result) save();
-    game = null;
+    game = null; drill = null;
     $('game-screen').classList.add('hidden');
     $('setup-screen').classList.remove('hidden');
     renderSetup();
@@ -548,7 +620,7 @@
     SFX.click();
     const human = game.mode === 'computer' ? other(game.human) : 'w';
     startGame({
-      mode: game.mode, level: game.level, human,
+      mode: game.mode, opp: game.opp, kind: game.kind, human,
       orientation: game.mode === 'computer' ? human : (game.opts.autoFlip ? game.startFen.split(' ')[1] : 'w'),
       theme: game.theme, startFen: game.startFen, moves: [],
       clock: game.clock ? { base: game.clock.base, inc: game.clock.inc, w: game.clock.base, b: game.clock.base } : null,
@@ -558,17 +630,22 @@
 
   /* ================= POSITION SHOWN ================= */
   let shownCache = { ply: -1, chess: null };
-  /** The position on screen: the live game, or an earlier one while reviewing. */
+  /** A copy of the game after this many moves. */
+  function replay(ply) {
+    const c = new Chess(game.startFen);
+    const hist = game.chess.history({ verbose: true });
+    for (let i = 0; i < ply; i++) c.move(hist[i].san);
+    return c;
+  }
+  /** The position on screen: the live game, an earlier one while reviewing, or a mistake being tried again. */
   function shown() {
+    if (drill) return drill.chess;
     if (viewPly === null) return game.chess;
-    if (shownCache.ply !== viewPly || shownCache.game !== game) {
-      const c = new Chess(game.startFen);
-      const hist = game.chess.history({ verbose: true });
-      for (let i = 0; i < viewPly; i++) c.move(hist[i].san);
-      shownCache = { ply: viewPly, chess: c, game };
-    }
+    if (shownCache.ply !== viewPly || shownCache.game !== game) shownCache = { ply: viewPly, chess: replay(viewPly), game };
     return shownCache.chess;
   }
+  /** The position moves are made in. */
+  const playing = () => (drill ? drill.chess : game.chess);
   function plies() { return game.chess.history().length; }
 
   /* ================= BOARD GEOMETRY ================= */
@@ -709,10 +786,10 @@
   function renderSquares() {
     const c = shown();
     const hist = c.history({ verbose: true });
-    const last = viewPly === null ? hist[hist.length - 1] : game.chess.history({ verbose: true })[viewPly - 1];
+    const last = hist[hist.length - 1];
     const checkSq = c.inCheck() ? kingSquare(c, c.turn()) : null;
     const targetSet = new Set(game.opts.dots ? targets : []);
-    const live = viewPly === null;
+    const live = viewPly === null || !!drill;
     const canMove = canHumanMove();
     for (const div of $('squares').children) {
       const sq = div.dataset.sq;
@@ -728,7 +805,7 @@
     // The selected piece lifts. When a game is won, the loser's king topples
     // and the winner's glows.
     const r = game.result;
-    const loser = live && r && r.winner ? other(r.winner) : null;
+    const loser = live && !drill && r && r.winner ? other(r.winner) : null;
     // The topple plays once. A redraw after that (a flip, say) shows the king already down.
     if (!loser) game.endAt = null;
     else if (!game.endAt) game.endAt = Date.now();
@@ -797,11 +874,11 @@
 
   function playerName() { const p = playerById(game.playerId); return p ? p.name : 'You'; }
   function stripHTML(color) {
-    const L = CE.levelById(game.level);
+    const O = CE.opponentFor(game.opp);
     let name, sub;
     if (game.mode === 'computer') {
-      if (color === game.human) { name = playerName(); sub = `Playing ${colorName(color)} · ${unratedReason() ? 'Unrated' : 'Rated'}`; }
-      else { name = 'Computer'; sub = `${L.name} · ${L.rating}`; }
+      if (color === game.human) { name = playerName(); sub = `Playing ${colorName(color)} · ${unratedReason() ? 'Practice' : 'Rated'}`; }
+      else { name = 'Computer'; sub = `${O.label} · ${O.name}`; }
     } else { name = colorName(color); sub = ''; }
     const c = shown();
     // pieces this side has taken, grouped by kind, most valuable first
@@ -845,7 +922,7 @@
       if (game.mode === 'computer') {
         return r.winner === game.human
           ? { title: 'You win!', detail: `${cap(how)}. Well played.`, icon: '🏆', mood: 'win' }
-          : { title: 'The computer wins', detail: `${cap(how)}. Take back a move, or try again.`, icon: '♟️', mood: 'lose' };
+          : { title: 'The computer wins', detail: `${cap(how)}. Go over the game to see where it turned.`, icon: '♟️', mood: 'lose' };
       }
       return { title: `${colorName(r.winner)} wins`, detail: `${cap(how)}.`, icon: '🏆', mood: 'win' };
     }
@@ -863,8 +940,11 @@
   function renderStatus() {
     const c = game.chess;
     let html;
-    if (viewPly !== null) {
-      html = `<b>Reviewing</b> move ${Math.ceil(viewPly / 2) || 0}${viewPly ? (viewPly % 2 ? ' (White)' : ' (Black)') : ''}. <a href="#" id="back-live">Back to the game</a>`;
+    if (drill) html = drillHTML();
+    else if (viewPly !== null) {
+      const judged = game.analysis && game.analysis.done && game.analysis.moves[viewPly - 1];
+      if (judged) html = judgedHTML(judged, viewPly);
+      else html = `<b>Reviewing</b> ${viewPly ? moveName(viewPly) : 'the starting position'}. <a href="#" id="back-live">Back to ${game.result ? 'the end' : 'the game'}</a>`;
     } else if (game.result) {
       const t = resultText(game.result);
       html = `<span class="big">${esc(t.title)}</span>${esc(t.detail)}`;
@@ -874,7 +954,7 @@
     } else {
       html = `<b>${colorName(c.turn())} to move.</b>${c.inCheck() ? ' Check!' : ''}`;
     }
-    if (hint && !game.result && viewPly === null) html += `<br>💡 Hint: <b>${esc(hint.san)}</b>`;
+    if (hint && !game.result && viewPly === null) html += `<br>${icon('bulb')} Hint: <b>${esc(hint.san)}</b>`;
     const st = $('status');
     st.innerHTML = html;
     // A new message fades in, so a change catches the eye.
@@ -884,10 +964,17 @@
     lastStatus = html;
     const back = $('back-live');
     if (back) back.addEventListener('click', (e) => { e.preventDefault(); goLive(); });
+    wireDrill();
+  }
+  /** "12. Nf3" or "12… Nf6" for the move that led to this ply. */
+  function moveName(ply) {
+    const m = game.chess.history({ verbose: true })[ply - 1];
+    if (!m) return '';
+    return `${m.before.split(' ')[5]}${m.color === 'w' ? '.' : '…'} ${m.san}`;
   }
 
   function sanHTML(san, color) {
-    if (/^[KQRBN]/.test(san)) return `<span class="fig" style="background-image:${pieceUrl(color + san[0])}"></span>${esc(san.slice(1))}`;
+    if (/^[KQRBN]/.test(san)) return `<span class="fig" style="background-image:${pieceUrl('w' + san[0])}"></span>${esc(san.slice(1))}`;
     return esc(san);
   }
 
@@ -915,18 +1002,32 @@
         if (newest) newest.classList.add('fresh');
       }
       const curEl = ol.querySelector('.mv.cur');
-      if (viewPly === null) ol.scrollTop = ol.scrollHeight;
-      else if (curEl) curEl.scrollIntoView({ block: 'nearest' });
+      if (viewPly === null && !drill) ol.scrollTop = ol.scrollHeight;
+      else if (curEl) { // scroll the list only: scrollIntoView would move the whole page on a phone
+        const top = curEl.offsetTop - ol.offsetTop, h = curEl.offsetHeight;
+        if (top < ol.scrollTop) ol.scrollTop = top; else if (top + h > ol.scrollTop + ol.clientHeight) ol.scrollTop = top + h - ol.clientHeight;
+      } else ol.scrollTop = 0;
     }
     movesShown = hist.length;
-    $('rv-label').textContent = viewPly === null ? (hist.length ? 'Live' : '') : `${viewPly} / ${hist.length}`;
+    $('opening').textContent = openingName(viewPly === null ? hist.length : viewPly) || 'Moves';
+    $('opening').classList.toggle('named', $('opening').textContent !== 'Moves');
+    $('rv-label').textContent = viewPly === null ? (!hist.length ? '' : game.result ? 'End' : 'Live') : `${viewPly} / ${hist.length}`;
     $('rv-first').disabled = !hist.length || viewPly === 0;
     $('rv-prev').disabled = !hist.length || viewPly === 0;
     $('rv-next').disabled = viewPly === null;
     $('rv-last').disabled = viewPly === null;
   }
   function mvLi(m, ply, cur) {
-    return `<li class="mv${ply === cur ? ' cur' : ''}" data-ply="${ply}">${sanHTML(m.san, m.color)}</li>`;
+    const j = game.analysis && game.analysis.done && game.analysis.moves[ply - 1];
+    const mark = j && j.mark ? `<span class="mk ${j.mark}" title="${Analysis.MARKS[j.mark].name}">${Analysis.MARKS[j.mark].sign}</span>` : '';
+    return `<li class="mv${ply === cur ? ' cur' : ''}" data-ply="${ply}">${sanHTML(m.san, m.color)}${mark}</li>`;
+  }
+
+  /** The opening's name: the last named position the game passed through by this ply. */
+  function openingName(ply) {
+    if (!game.fensAt || game.fensAt.n !== plies()) game.fensAt = { n: plies(), fens: game.chess.history({ verbose: true }).map((m) => m.after) };
+    for (let i = Math.min(ply, 14) - 1; i >= 0; i--) { const n = Openings.nameOf(game.fensAt.fens[i]); if (n) return n; }
+    return null;
   }
 
   function humanMoves() {
@@ -934,20 +1035,33 @@
     return game.mode === 'computer' ? hist.filter((m) => m.color === game.human).length : hist.length;
   }
   function renderButtons() {
-    const live = viewPly === null;
-    const humanTurn = live && !game.result && (game.mode === 'friend' || game.chess.turn() === game.human);
+    const live = viewPly === null, over = !!game.result, helped = !!unratedReason();
+    const humanTurn = live && !over && (game.mode === 'friend' || game.chess.turn() === game.human);
+    const an = game.analysis;
+    // Which buttons there are depends on the stage: no help in a rated game,
+    // and once a game is over, what you can do with it.
+    const show = {
+      'analyze-btn': over && !an && engineOk === true && plies() > 1, 'rematch-btn': over,
+      'undo-btn': helped, 'hint-btn': helped && !over, 'flip-btn': true, 'draw-btn': !over, 'resign-btn': !over, 'new-btn': true,
+    };
+    for (const [id, on] of Object.entries(show)) $(id).classList.toggle('hidden', !on);
+    const n = Object.values(show).filter(Boolean).length;
+    $('actions').dataset.cols = over ? 'over' : n === 4 ? 4 : 3;
+    $('game-screen').classList.toggle('over', over);
+    const label = (id, text) => { $(id).lastElementChild.textContent = text; };
     $('undo-btn').disabled = humanMoves() === 0;
     $('hint-btn').disabled = !humanTurn || engineOk !== true || hintBusy;
-    $('hint-btn').textContent = hintBusy ? '💡 Thinking…' : '💡 Hint';
+    label('hint-btn', hintBusy ? 'Thinking…' : 'Hint');
     $('draw-btn').disabled = !humanTurn || drawBusy || (game.mode === 'computer' && engineOk !== true);
-    $('draw-btn').textContent = drawBusy ? '½ Asking…' : '½ Draw';
-    $('resign-btn').disabled = !!game.result;
-    $('mute-btn').textContent = SFX.isMuted() ? '🔇' : '🔊';
+    label('draw-btn', drawBusy ? 'Asking…' : 'Draw');
+    $('mute-btn').innerHTML = icon(SFX.isMuted() ? 'mute' : 'sound');
+    renderAnalysis();
   }
 
   /* ---- evaluation bar ---- */
   async function requestEval() {
     if (!game || !game.opts.evalBar || engineOk !== true) return;
+    if (game.analysis && !game.analysis.done) return;
     const c = shown();
     const token = ++evalToken;
     if (c.isCheckmate()) { game.evalScore = { mate: 0, winner: other(c.turn()) }; renderEval(); return; }
@@ -987,13 +1101,24 @@
   }
 
   let arrowKey = '';
+  /** Arrows and marks over the board: the hint, a better move, a mistake's mark. */
   function drawArrow() {
     const svg = $('arrows');
-    if (!hint || !game || game.result || viewPly !== null) { svg.innerHTML = ''; arrowKey = ''; return; }
-    const key = hint.from + hint.to + game.orientation;
-    if (key === arrowKey && svg.firstElementChild) return; // already showing: do not restart its animation
+    const items = [];
+    if (hint && !game.result && viewPly === null) items.push({ kind: 'hint', from: hint.from, to: hint.to });
+    const j = !drill && viewPly && game.analysis && game.analysis.done && game.analysis.moves[viewPly - 1];
+    if (j && j.mark) {
+      if (j.best) items.push({ kind: 'better', from: j.best.slice(0, 2), to: j.best.slice(2, 4) });
+      items.push({ kind: 'mark', mark: j.mark, at: game.chess.history({ verbose: true })[viewPly - 1].to });
+    }
+    if (drill && drill.state === 'shown') items.push({ kind: 'better', from: drill.best.slice(0, 2), to: drill.best.slice(2, 4) });
+    const key = items.length ? JSON.stringify(items) + game.orientation : '';
+    if (key === arrowKey) return; // already showing: do not restart the animation
     arrowKey = key;
-    const a = cellOf(hint.from), b = cellOf(hint.to);
+    svg.innerHTML = items.map((it) => (it.kind === 'mark' ? markSVG(it) : arrowSVG(it))).join('');
+  }
+  function arrowSVG({ kind, from, to }) {
+    const a = cellOf(from), b = cellOf(to);
     const x1 = a.col + 0.5, y1 = a.row + 0.5, x2 = b.col + 0.5, y2 = b.row + 0.5;
     // Drawn along the x axis from the tail, then turned to point at the target,
     // so the grow-in animation can scale it out of the tail.
@@ -1001,28 +1126,37 @@
     const deg = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
     const head = 0.42, w = 0.16, bx = len - head;
     const grow = reducedMotion() ? '' : '<animateTransform attributeName="transform" type="scale" from="0.15" to="1" dur="0.32s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines="0.2 0.8 0.3 1"/>';
-    svg.innerHTML = `
-      <g class="hint-arrow" transform="translate(${x1} ${y1}) rotate(${deg})">
+    return `
+      <g class="${kind}-arrow" transform="translate(${x1} ${y1}) rotate(${deg})">
         <g>${grow}
-          <path fill="#e8c34a" stroke="#6b4f05" stroke-width="0.02"
-            d="M 0 ${w / 2} L ${bx} ${w / 2} L ${bx} ${w * 1.6} L ${len} 0 L ${bx} ${-w * 1.6} L ${bx} ${-w / 2} L 0 ${-w / 2} Z"/>
+          <path stroke-width="0.02" d="M 0 ${w / 2} L ${bx} ${w / 2} L ${bx} ${w * 1.6} L ${len} 0 L ${bx} ${-w * 1.6} L ${bx} ${-w / 2} L 0 ${-w / 2} Z"/>
         </g>
       </g>`;
+  }
+  /** A round mark on the corner of the square a doubtful move reached. */
+  function markSVG({ mark, at }) {
+    const { col, row } = cellOf(at);
+    const x = Math.min(col + 0.86, 7.78), y = Math.max(row + 0.14, 0.22);
+    return `<g class="mark-badge ${mark}"><circle cx="${x}" cy="${y}" r="0.2"/><text x="${x}" y="${y + 0.085}">${Analysis.MARKS[mark].sign}</text></g>`;
   }
 
   /* ================= REVIEWING EARLIER MOVES ================= */
   function view(ply) {
     if (!game) return;
     const n = plies();
-    const target = ply === null || ply >= n ? null : Math.max(0, ply);
-    if (target === viewPly) return;
+    // Once a game has been gone over, its last move can be looked at like any other.
+    const reviewable = game.analysis && game.analysis.done;
+    const target = ply === null || (reviewable ? ply > n : ply >= n) ? null : Math.max(0, ply);
+    if (target === viewPly && !drill) return;
+    const wasDrill = !!drill;
+    drill = null;
     const from = viewPly === null ? n : viewPly;
     const to = target === null ? n : target;
     select(null);
     viewPly = target;
     shownCache = { ply: -1 };
     // One step forward slides the piece; anything else redraws.
-    if (to === from + 1) {
+    if (to === from + 1 && !wasDrill) {
       const m = game.chess.history({ verbose: true })[from];
       animateMove(m);
       if (m.captured) SFX.capture(); else SFX.move();
@@ -1040,20 +1174,198 @@
     if (li) view(+li.dataset.ply);
   });
 
+  /* ================= GOING OVER A FINISHED GAME ================= */
+  const canGoOver = () => !!(game && game.result && engineOk === true && plies() > 1);
+
+  /** Score every position with Stockfish at full strength, then judge each move. */
+  async function runAnalysis() {
+    if (!canGoOver() || game.analysis) return;
+    const g = game, fens = gameFens(), scores = [];
+    g.analysis = { done: false, at: 0, of: fens.length };
+    renderAll();
+    for (const fen of fens) {
+      const white = fen.split(' ')[1] === 'w', c = new Chess(fen);
+      let s;
+      if (c.isCheckmate()) s = { mate: 0, winner: white ? 'b' : 'w' };
+      else if (c.isGameOver()) s = { cp: 0 };
+      else {
+        try { s = await engine.analyze(fen); } catch (e) { s = null; }
+        if (game !== g || !g.analysis) return;   // left, or took a move back
+        if (!s) { g.analysis = null; renderAll(); toast('The engine stopped before finishing. Try again.'); return; }
+        if (!white) s = s.mate !== undefined ? { mate: -s.mate, best: s.best } : { cp: -s.cp, best: s.best };
+      }
+      scores.push(s);
+      g.analysis.at = scores.length;
+      const bar = $('an-bar');
+      if (bar) bar.style.width = `${100 * scores.length / fens.length}%`;
+    }
+    const moves = g.chess.history({ verbose: true });
+    g.analysis = Object.assign({ done: true, scores }, Analysis.judge(scores, moves));
+    for (const [i, j] of g.analysis.moves.entries()) {
+      if (j.mark && j.best) j.bestSan = new Chess(fens[i]).move({ from: j.best.slice(0, 2), to: j.best.slice(2, 4), promotion: j.best[4] }).san;
+    }
+    // Start at the first bad moment, if there is one.
+    const first = tryAgainList()[0];
+    renderAll();
+    if (first !== undefined && viewPly === null) view(first + 1);
+    boardIntoView();
+  }
+
+  /** Whose moves the player will want to look at: theirs, or both sides' with a friend. */
+  const minds = (color) => game.mode === 'friend' || color === game.human;
+  /** The mistakes worth another try, as indexes into the moves. */
+  function tryAgainList() {
+    if (!game.analysis || !game.analysis.done) return [];
+    return game.analysis.moves.map((j, i) => i).filter((i) => {
+      const j = game.analysis.moves[i];
+      return minds(j.color) && j.best && (j.mark === 'blunder' || j.mark === 'mistake');
+    });
+  }
+
+  function judgedHTML(j, ply) {
+    const back = `<a href="#" id="back-live">Back to the end</a>`;
+    if (!j.mark) return `<b>${esc(moveName(ply))}</b> ${j.drop === 0 ? 'was the best move.' : 'was fine.'} ${back}`;
+    return `<b>${esc(moveName(ply))}</b> <span class="mk ${j.mark}">${Analysis.MARKS[j.mark].name}</span><br>${j.bestSan ? `<b>${esc(j.bestSan)}</b> was better. ` : ''}${back}`;
+  }
+
+  function renderAnalysis() {
+    const box = $('analysis'), an = game.analysis;
+    box.classList.toggle('hidden', !an);
+    if (!an) { box.innerHTML = ''; return; }
+    if (!an.done) {
+      if (!$('an-bar')) box.innerHTML = '<div class="an-wait">Going over the game…</div><div class="an-track"><div id="an-bar"></div></div>';
+      return;
+    }
+    // The chart: White's winning chance after every move.
+    const n = an.chances.length - 1, W = 300, H = 72;
+    const x = (i) => (n ? i / n * W : 0), y = (c) => H - c / 100 * H;
+    const line = an.chances.map((c, i) => `${x(i).toFixed(1)},${y(c).toFixed(1)}`).join(' ');
+    const dots = an.moves.map((j, i) => (j.mark === 'blunder' || j.mark === 'mistake'
+      ? `<circle class="${j.mark}" cx="${x(i + 1).toFixed(1)}" cy="${y(an.chances[i + 1]).toFixed(1)}" r="3"/>` : '')).join('');
+    const at = drill ? drill.i : viewPly === null ? n : viewPly;
+    const who = (c) => (game.mode === 'friend' ? colorName(c) : c === game.human ? playerName() : 'Computer');
+    const side = (c) => {
+      const s = an[c];
+      const bits = ['blunder', 'mistake', 'slip'].map((k) =>
+        `<span class="mk ${k}" title="${cap(Analysis.MARKS[k].plural)}">${Analysis.MARKS[k].sign} ${s[k]}</span>`).join('');
+      return `<div class="an-side"><span class="an-disc ${c}"></span><span class="an-name">${esc(who(c))}</span>
+        <span class="an-counts">${bits}</span><span class="an-acc" title="Accuracy">${s.accuracy === null ? '–' : Math.round(s.accuracy) + '%'}</span></div>`;
+    };
+    const again = tryAgainList();
+    box.innerHTML = `
+      <svg id="an-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="White's winning chances through the game">
+        <polygon points="0,${H} ${line} ${W},${H}"/><line class="mid" x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}"/>
+        <line class="at" x1="${x(at)}" x2="${x(at)}" y1="0" y2="${H}"/>${dots}
+      </svg>
+      <div class="an-sides"><div class="an-head"><span>Accuracy</span></div>${side(other(game.orientation))}${side(game.orientation)}</div>
+      ${again.length && !drill ? `<button class="btn btn-primary btn-wide" id="an-again">${icon('target')} Try ${again.length === 1 ? 'that mistake' : `those ${again.length} mistakes`} again</button>` : ''}
+      ${!again.length ? '<div class="an-clean">No mistakes to go back to. Well played.</div>' : ''}`;
+    $('an-chart').addEventListener('pointerdown', (e) => {
+      const r = $('an-chart').getBoundingClientRect();
+      view(Math.round((e.clientX - r.left) / r.width * n));
+    });
+    if ($('an-again')) $('an-again').addEventListener('click', () => { SFX.click(); startDrill(0); });
+  }
+
+  /* ================= MISTAKES TO TRY AGAIN ================= */
+  // The board goes back to just before a mistake, and the player looks for
+  // something better. drill: { list, at, i, chess, best, bestSan, state }
+  // where state is 'ask', 'checking', 'wrong', 'right' or 'shown'.
+  function startDrill(at) {
+    const list = tryAgainList();
+    if (at >= list.length) { const last = list[list.length - 1]; drill = null; viewPly = null; view(last + 1); toast('That was the last one.'); return; }
+    const i = list[at], j = game.analysis.moves[i];
+    viewPly = i; shownCache = { ply: -1 };
+    drill = { list, at, i, chess: replay(i), best: j.best, bestSan: j.bestSan, state: 'ask', color: j.color };
+    selected = null; targets = [];
+    if (game.orientation !== j.color) { game.orientation = j.color; buildSquares(); }
+    syncPieces();
+    renderAll();
+    boardIntoView();
+  }
+  /** On a phone the page may be scrolled down to the buttons. */
+  function boardIntoView() {
+    $('board-col').scrollIntoView({ block: 'end', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }
+  async function tryDrillMove(mv) {
+    const d = drill, before = d.chess.fen();
+    const m = d.chess.move(mv);
+    selected = null; targets = [];
+    animateMove(m);
+    if (m.captured) SFX.capture(); else SFX.move();
+    d.tried = m.san;
+    const uci = m.from + m.to + (m.promotion || '');
+    d.state = 'checking';
+    renderAll();
+    let good = uci === d.best || d.chess.isCheckmate();
+    if (!good && !d.chess.isGameOver()) {
+      let s = null;
+      try { s = await engine.analyze(d.chess.fen()); } catch (e) { /* judged as not better */ }
+      if (drill !== d) return;
+      if (s) {
+        // the score is for the side now to move, the opponent
+        const mine = 100 - Analysis.winChance(s.mate !== undefined ? { mate: s.mate } : { cp: s.cp });
+        const was = d.color === 'w' ? game.analysis.chances[d.i] : 100 - game.analysis.chances[d.i];
+        good = Analysis.markFor(was - mine) === null;
+      }
+    } else await sleep(ANIM_MS + 60);
+    if (drill !== d) return;
+    if (good) { d.state = 'right'; SFX.promote(); renderAll(); return; }
+    d.state = 'wrong';
+    SFX.illegal();
+    renderAll();
+    await sleep(700);
+    if (drill !== d || d.state !== 'wrong') return;
+    d.chess.undo();
+    d.state = 'ask';
+    syncPieces();
+    renderAll();
+    if (d.chess.fen() !== before) startDrill(d.at); // never expected; start the position afresh
+  }
+  function drillHTML() {
+    const d = drill, played = game.chess.history({ verbose: true })[d.i].san;
+    const last = d.at === d.list.length - 1;
+    const btn = (id, text, main) => `<button class="btn ${main ? 'btn-primary' : 'btn-ghost'} btn-small" id="${id}">${text}</button>`;
+    let text, buttons = '';
+    if (d.state === 'right') {
+      text = `<b class="good">${esc(d.tried)} is ${d.tried === d.bestSan ? 'the best move' : 'a good move'}.</b>${d.tried === d.bestSan ? '' : ` The best was ${esc(d.bestSan)}.`}`;
+      buttons = btn('d-next', last ? 'Finish' : 'Next one', true);
+    } else if (d.state === 'shown') {
+      text = `The better move was <b>${esc(d.bestSan)}</b>.`;
+      buttons = btn('d-next', last ? 'Finish' : 'Next one', true);
+    } else {
+      text = d.state === 'checking' ? `Checking ${esc(d.tried)}…`
+        : d.tried ? `<b>${esc(d.tried)}</b> is not better. Look again.`
+          : `${game.mode === 'friend' ? colorName(d.color) : 'You'} played <b>${esc(played)}</b> here. Find something better.`;
+      buttons = btn('d-show', 'Show me') + btn('d-next', last ? 'Finish' : 'Skip');
+    }
+    return `<div class="drill"><div class="drill-n">Mistake ${d.at + 1} of ${d.list.length}</div><div>${text}</div><div class="drill-buttons">${buttons}</div></div>`;
+  }
+  function wireDrill() {
+    if (!drill) return;
+    if ($('d-next')) $('d-next').addEventListener('click', () => { SFX.click(); startDrill(drill.at + 1); });
+    if ($('d-show')) $('d-show').addEventListener('click', () => {
+      SFX.click();
+      drill.chess = replay(drill.i); drill.state = 'shown';
+      syncPieces(); renderAll();
+    });
+  }
+
   /* ================= MOVES ================= */
   function canHumanMove() {
+    if (drill) return drill.state === 'ask' && !spinning && $('promo').classList.contains('hidden');
     return game && !game.result && !thinking && !spinning && viewPly === null && $('promo').classList.contains('hidden') &&
       (game.mode === 'friend' || game.chess.turn() === game.human);
   }
 
   function select(sq) {
     selected = sq;
-    targets = sq ? game.chess.moves({ square: sq, verbose: true }).map((m) => m.to) : [];
+    targets = sq ? playing().moves({ square: sq, verbose: true }).map((m) => m.to) : [];
     if (game) renderSquares();
   }
 
   function tryHumanMove(from, to) {
-    const options = game.chess.moves({ square: from, verbose: true }).filter((m) => m.to === to);
+    const options = playing().moves({ square: from, verbose: true }).filter((m) => m.to === to);
     if (!options.length) {
       SFX.illegal();
       const el = pieceEls.get(from);
@@ -1085,6 +1397,7 @@
   }
 
   function applyMove(mv) {
+    if (drill) { tryDrillMove(mv); return; }
     const mover = game.chess.turn();
     const wasRunning = clockRunning();
     let m;
@@ -1159,7 +1472,7 @@
   function announceResult() {
     const g = game;
     const wait = g.result && g.result.winner ? 1250 : 600;
-    setTimeout(() => { if (game === g && g.result) showResult(); }, wait);
+    setTimeout(() => { if (game === g && g.result && !g.analysis) showResult(); }, wait);
   }
 
   function checkResult() {
@@ -1184,9 +1497,11 @@
     const maxMs = game.clock ? liveClock(me) / 30 + game.clock.inc * 0.8 : undefined;
     let mv;
     try {
-      const L = CE.levelById(game.level);
-      mv = await maiaMove(L);
-      if (!mv && game && token === thinkToken) mv = await engine.bestMove(fen, game.level, { maxMs });
+      mv = await maiaMove(game.opp);
+      if (!mv && game && token === thinkToken) {
+        const moves = game.chess.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || ''));
+        mv = await engine.bestMove(fen, game.opp, { maxMs, start: game.startFen, moves });
+      }
     }
     catch (e) {
       if (token !== thinkToken) return;
@@ -1195,9 +1510,8 @@
       toast('The computer could not choose a move. Try Take back, or start a new game.');
       return;
     }
-    // Shallow levels and Maia answer almost at once, which feels abrupt: pause like a person would.
-    const L = CE.levelById(game ? game.level : 1);
-    let minWait = L.depth ? 550 + Math.random() * 650 : L.maia ? 600 + Math.random() * 900 : 350;
+    // Maia answers almost at once, which feels abrupt: pause like a person would.
+    let minWait = game && CE.opponentFor(game.opp).human ? 600 + Math.random() * 900 : 350;
     if (game && game.clock) minWait = Math.min(minWait, liveClock(me) / 40);
     const wait = minWait - (Date.now() - started);
     if (wait > 0) await sleep(wait);
@@ -1217,12 +1531,12 @@
   const board = $('board');
   board.addEventListener('pointerdown', (e) => {
     if (!game || spinning || (e.button !== undefined && e.button !== 0)) return;
-    if (viewPly !== null && $('promo').classList.contains('hidden')) { goLive(); return; }
+    if (viewPly !== null && !drill && !game.result && $('promo').classList.contains('hidden')) { goLive(); return; }
     const sq = squareFromPoint(e.clientX, e.clientY);
     if (!sq || !canHumanMove()) return;
     if (selected && targets.includes(sq)) { e.preventDefault(); tryHumanMove(selected, sq); return; }
-    const p = game.chess.get(sq);
-    if (p && p.color === game.chess.turn()) {
+    const p = playing().get(sq);
+    if (p && p.color === playing().turn()) {
       e.preventDefault();
       const wasSelected = selected === sq;
       select(sq);
@@ -1285,8 +1599,8 @@
     $('promo').classList.add('hidden');
     hint = null;
     viewPly = null;
+    drill = null; game.analysis = null;
     if (game.mode === 'computer') {
-      game.assisted.takeback = true;
       // Undo the computer's reply (if any) and then your last move.
       for (;;) {
         const m = game.chess.undo();
@@ -1320,7 +1634,6 @@
     if (!game || game.chess.fen() !== fen || !mv) { if (game) renderAll(); return; }
     const san = new Chess(fen).move(mv).san;
     hint = { from: mv.from, to: mv.to, san };
-    game.assisted.hint = true;
     save();
     renderAll();
   });
@@ -1349,7 +1662,10 @@
       return;
     }
     // The computer accepts only when it is not ahead, and not in the opening.
-    if (plies() < 20) { toast('The computer declines: it is too early in the game for a draw.'); return; }
+    if (plies() < 20) { toast('The computer declines. It is too early in the game for a draw.'); return; }
+    // One offer every five moves, or asking would tell you what it thinks of its position.
+    if (plies() - game.drawAsked < 10) { toast('You offered a draw a moment ago. Play on a little first.'); return; }
+    game.drawAsked = plies();
     const fen = game.chess.fen();
     drawBusy = true; renderButtons();
     let s = null;
@@ -1359,7 +1675,7 @@
     // The score is for the side to move, which is you: the computer's view is the reverse.
     const compCp = !s ? 9999 : s.mate !== undefined ? (s.mate < 0 ? 9999 : -9999) : -s.cp;
     if (compCp <= 25) endByAgreement();
-    else { renderButtons(); toast('The computer declines the draw. It likes its position.'); }
+    else { renderButtons(); toast('The computer declines the draw.'); }
   });
   function endByAgreement() {
     closeModal();
@@ -1376,7 +1692,7 @@
     const resigner = game.mode === 'computer' ? game.human : game.chess.turn();
     openModal(`
       <h2>Resign?</h2>
-      <div class="sub">${game.mode === 'computer' ? 'The computer will be credited with the win.' : `${colorName(resigner)} resigns and ${colorName(other(resigner))} wins.`}</div>
+      <div class="sub">${game.mode === 'computer' ? (unratedReason() ? 'The computer wins this practice game.' : 'The computer wins, and it counts toward your rating.') : `${colorName(resigner)} resigns and ${colorName(other(resigner))} wins.`}</div>
       <div class="modal-buttons">
         <button class="btn btn-ghost" id="m-keep">Keep playing</button>
         <button class="btn btn-danger" id="m-resign">Resign</button>
@@ -1392,6 +1708,8 @@
     });
   });
 
+  $('rematch-btn').addEventListener('click', rematch);
+  $('analyze-btn').addEventListener('click', () => { SFX.click(); runAnalysis(); });
   $('new-btn').addEventListener('click', () => { SFX.click(); toSetup(); });
 
   $('mute-btn').addEventListener('click', () => {
@@ -1405,10 +1723,10 @@
     if (!game) return;
     const c = new Chess(game.startFen);
     for (const m of game.chess.history({ verbose: true })) c.move(m.san);
-    const L = CE.levelById(game.level);
+    const O = CE.opponentFor(game.opp);
     const d = new Date();
     const names = game.mode === 'computer'
-      ? { [game.human]: playerName(), [other(game.human)]: L.maia ? `Maia ${L.maia.slice(5)} (${L.name})` : `Stockfish (${L.name}, ${L.rating})` }
+      ? { [game.human]: playerName(), [other(game.human)]: `${O.human && !maiaBroken ? 'Maia' : 'Stockfish'} (${O.name}, ${O.label})` }
       : { w: 'White', b: 'Black' };
     const r = game.result;
     const result = !r ? '*' : !r.winner ? '1/2-1/2' : r.winner === 'w' ? '1-0' : '0-1';
@@ -1417,6 +1735,8 @@
     c.setHeader('White', names.w);
     c.setHeader('Black', names.b);
     c.setHeader('Result', result);
+    const opening = game.startFen === START_FEN && openingName(plies());
+    if (opening) c.setHeader('Opening', opening);
     if (game.clock) c.setHeader('TimeControl', `${game.clock.base / 1000}+${game.clock.inc / 1000}`);
     if (game.startFen !== START_FEN) { c.setHeader('SetUp', '1'); c.setHeader('FEN', game.startFen); }
     let pgn = c.pgn();
@@ -1438,11 +1758,21 @@
   }
 
   /* ================= MODALS ================= */
+  let focusBefore = null;
   function openModal(html) {
+    if ($('modal-backdrop').classList.contains('hidden')) focusBefore = document.activeElement;
     $('modal').innerHTML = html;
     $('modal-backdrop').classList.remove('hidden');
+    for (const id of ['setup-screen', 'game-screen']) $(id).inert = true; // keep the keyboard inside the dialog
+    const first = $('modal').querySelector('.modal-buttons .btn-primary') || $('modal').querySelector('.modal-buttons .btn');
+    if (first) first.focus({ preventScroll: true });
   }
-  function closeModal() { $('modal-backdrop').classList.add('hidden'); }
+  function closeModal() {
+    if ($('modal-backdrop').classList.contains('hidden')) return;
+    $('modal-backdrop').classList.add('hidden');
+    for (const id of ['setup-screen', 'game-screen']) $(id).inert = false;
+    if (focusBefore && focusBefore.isConnected) focusBefore.focus({ preventScroll: true });
+  }
   $('modal-backdrop').addEventListener('click', (e) => { if (e.target.id === 'modal-backdrop') closeModal(); });
 
   function showResult() {
@@ -1455,11 +1785,12 @@
       <div class="sub">${esc(t.detail)}</div>
       ${ratingLine()}
       <div class="modal-buttons">
-        <button class="btn btn-ghost" id="m-look">Review the game</button>
-        <button class="btn btn-primary" id="m-rematch" title="${game.mode === 'computer' ? 'Play again with colors swapped' : 'Play again'}">Rematch</button>
+        <button class="btn ${canGoOver() ? 'btn-ghost' : 'btn-primary'}" id="m-rematch" title="${game.mode === 'computer' ? 'Play again with colors swapped' : 'Play again'}">Rematch</button>
+        ${canGoOver() ? '<button class="btn btn-primary" id="m-over">Go over the game</button>' : ''}
       </div>
-      <button class="link-btn" id="m-new">Change settings</button>`);
+      <button class="link-btn" id="m-look">Look at the board</button><button class="link-btn" id="m-new">Change settings</button>`);
     $('m-look').addEventListener('click', closeModal);
+    if ($('m-over')) $('m-over').addEventListener('click', () => { SFX.click(); closeModal(); runAnalysis(); });
     $('m-rematch').addEventListener('click', rematch);
     $('m-new').addEventListener('click', () => { SFX.click(); toSetup(); });
     countUp();
@@ -1528,7 +1859,7 @@
   function ratingLine() {
     const n = game.ratingNote;
     if (!n || game.mode !== 'computer') return '';
-    if (n.unrated) return `<div class="rating-line">Unrated: ${esc(n.unrated)}.</div>`;
+    if (n.unrated) return `<div class="rating-line">Not rated, because ${esc(n.unrated)}.</div>`;
     const d = n.after - n.before;
     return `<div class="rating-line">${n.name ? esc(possessive(n.name)) : 'Your'} rating: ${n.before} → <b data-from="${n.before}" data-to="${n.after}" data-suffix="${n.provisional ? '?' : ''}">${n.after}${n.provisional ? '?' : ''}</b>
       <span class="${d >= 0 ? 'up' : 'down'}">${d >= 0 ? '+' : '−'}${Math.abs(d)}</span></div>`;
@@ -1565,5 +1896,5 @@
 
   renderSetup();
   // For testing in the browser console.
-  window.PARLOR = { get game() { return game; }, engine, maia, get maiaBroken() { return maiaBroken; }, startGame, view };
+  window.PARLOR = { get game() { return game; }, get drill() { return drill; }, get view() { return viewPly; }, engine, maia, get maiaBroken() { return maiaBroken; }, startGame, goTo: view };
 })();
